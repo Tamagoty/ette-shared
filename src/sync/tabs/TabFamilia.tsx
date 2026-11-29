@@ -126,13 +126,13 @@ export const TabFamilia: React.FC<TabFamiliaProps> = ({
                 <div className="flex items-center justify-between bg-cosmic-void/60 p-3 rounded-xl border border-cosmic-light/10 gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Avatar
-                      url={resolveAvatar(rel.pessoa?.avatar_path)}
-                      fallback={rel.pessoa?.nome}
+                      url={resolveAvatar(rel.pessoa?.avatar_path || rel.pessoa?.caminho_avatar)}
+                      fallback={rel.pessoa?.nome || rel.pessoa?.full_name || 'Contato'}
                       size="sm"
                     />
                     <div className="min-w-0">
                       <span className="text-xs font-bold text-surface-light truncate block">
-                        {rel.pessoa?.nome}
+                        {rel.pessoa?.nome || rel.pessoa?.full_name}
                       </span>
                       <span className="text-[10px] text-cosmic-light/60 block">
                         {entityLabel} {appName}

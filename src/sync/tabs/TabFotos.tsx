@@ -251,9 +251,12 @@ export const TabFotos: React.FC<TabFotosProps> = ({
     if (searchFoto.trim() !== '') {
       const q = searchFoto.toLowerCase().trim();
       list = list.filter(item => {
-        const nomeMatch = (item.pessoa.nome || '').toLowerCase().includes(q);
-        const apelidoMatch = (item.pessoa.apelido || '').toLowerCase().includes(q);
-        const docLimpo = item.pessoa.cpf ? item.pessoa.cpf.replace(/[^A-Za-z0-9]/g, '').toLowerCase() : '';
+        const nomeAlvo = item.pessoa.nome || item.pessoa.full_name || '';
+        const apelidoAlvo = item.pessoa.apelido || item.pessoa.nickname || '';
+        const docAlvo = item.pessoa.cpf || item.pessoa.cpf_cnpj || '';
+        const nomeMatch = nomeAlvo.toLowerCase().includes(q);
+        const apelidoMatch = apelidoAlvo.toLowerCase().includes(q);
+        const docLimpo = docAlvo ? docAlvo.replace(/[^A-Za-z0-9]/g, '').toLowerCase() : '';
         const qLimpo = q.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
         const cpfMatch = docLimpo && qLimpo && docLimpo.includes(qLimpo);
         const phoneLimpo = (item.sourcePhone || '').replace(/\D/g, '');
@@ -1389,16 +1392,16 @@ export const TabFotos: React.FC<TabFotosProps> = ({
                       </button>
 
                       <div className="min-w-0">
-                        <span className="font-bold text-surface-light text-xs block truncate" title={item.pessoa.nome}>
-                          {item.pessoa.nome}
-                          {item.pessoa.apelido && (
+                        <span className="font-bold text-surface-light text-xs block truncate" title={item.pessoa.nome || item.pessoa.full_name}>
+                          {item.pessoa.nome || item.pessoa.full_name || 'Sem nome'}
+                          {(item.pessoa.apelido || item.pessoa.nickname) && (
                             <span className="text-cosmic-light/70 font-normal ml-1">
-                              ({item.pessoa.apelido})
+                              ({item.pessoa.apelido || item.pessoa.nickname})
                             </span>
                           )}
                         </span>
                         <span className="text-[10px] text-cosmic-light/70 block truncate font-mono">
-                          {item.pessoa.cpf ? mascaraCPFouCNPJ(item.pessoa.cpf) : 'Sem documento'}
+                          {item.pessoa.cpf || item.pessoa.cpf_cnpj ? mascaraCPFouCNPJ(item.pessoa.cpf || item.pessoa.cpf_cnpj) : 'Sem documento'}
                         </span>
                         {isWhatsApp && item.sourcePhone && (
                           <span className="text-[10px] text-emerald-300/90 block truncate font-mono">
@@ -1418,7 +1421,7 @@ export const TabFotos: React.FC<TabFotosProps> = ({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Avatar
                         url={item.currentAvatarUrl || null}
-                        fallback={item.pessoa.nome}
+                        fallback={item.pessoa.nome || item.pessoa.full_name || 'Contato'}
                         size="md"
                       />
                       <div className="min-w-0">
@@ -1444,7 +1447,7 @@ export const TabFotos: React.FC<TabFotosProps> = ({
                       >
                         <img
                           src={item.photoUrl}
-                          alt={item.pessoa.nome}
+                          alt={item.pessoa.nome || item.pessoa.full_name || 'Contato'}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                           onError={e => {

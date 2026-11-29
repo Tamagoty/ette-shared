@@ -452,19 +452,52 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             setIsConnecting(false);
         }
     };
+    const normalizarRegistroPessoa = useCallback((p) => {
+        if (!p)
+            return p;
+        const nome = String(p.nome || p.full_name || '').trim();
+        const apelido = (p.apelido || p.nickname || '').trim() || null;
+        const cpf = (p.cpf || p.cpf_cnpj || p.documento || '').trim() || null;
+        const avatarPath = p.avatar_path || p.caminho_avatar || p.avatar_url || null;
+        let contatos = Array.isArray(p.contatos) ? [...p.contatos] : [];
+        if (contatos.length === 0) {
+            const foneDireto = p.whatsapp || p.celular || p.phone || p.telefone;
+            if (foneDireto) {
+                contatos.push({
+                    tipo: 'whatsapp',
+                    valor: String(foneDireto),
+                    eh_principal: true,
+                });
+            }
+        }
+        return {
+            ...p,
+            nome,
+            full_name: nome,
+            apelido,
+            nickname: apelido,
+            cpf,
+            cpf_cnpj: cpf,
+            avatar_path: avatarPath,
+            caminho_avatar: avatarPath,
+            avatar_url: avatarPath,
+            contatos,
+        };
+    }, []);
     const mesclarStatusWpp = useCallback(async (pessoas) => {
         if (!pessoas || pessoas.length === 0)
-            return pessoas;
+            return [];
         const statusMap = await carregarStatusPesquisaWhatsApp(supabase, tabelaPessoas);
-        if (statusMap.size === 0)
-            return pessoas;
-        return pessoas.map(p => {
+        return pessoas.map(raw => {
+            const p = normalizarRegistroPessoa(raw);
+            if (statusMap.size === 0)
+                return p;
             const info = statusMap.get(String(p.id));
             return info
                 ? { ...p, wpp_foto_pesquisada_em: info.em, wpp_foto_pesquisada_status: info.status }
                 : p;
         });
-    }, []);
+    }, [supabase, tabelaPessoas, normalizarRegistroPessoa]);
     async function carregarDados(token) {
         setIsLoadingData(true);
         const toastId = toast.loading('Baixando dados para sincronização...');
@@ -540,13 +573,14 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         }
     }
     const gerarNomeDesejado = (pessoa) => {
-        let nome = limparCheckmark(pessoa.nome || "");
+        let nome = limparCheckmark(pessoa.nome || pessoa.full_name || "");
         if (aplicarEmojis) {
             const emojis = [];
             const tags = pessoa.tags || [];
             tags.forEach((t) => {
-                if (tagEmojis[t.nome]) {
-                    emojis.push(tagEmojis[t.nome]);
+                const nomeTag = t.nome || t.name;
+                if (nomeTag && tagEmojis[nomeTag]) {
+                    emojis.push(tagEmojis[nomeTag]);
                 }
             });
             const emojisUnicos = [...new Set(emojis)];
@@ -1725,15 +1759,16 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                 .filter((digits) => digits.length >= 10)));
             if (phonesUnicos.length > 0) {
                 comTelefone++;
-                const temFoto = Boolean(p.avatar_path && String(p.avatar_path).trim() !== '');
+                const avatarPath = p.avatar_path || p.caminho_avatar;
+                const temFoto = Boolean(avatarPath && String(avatarPath).trim() !== '');
                 if (!temFoto) {
                     semFotoComTelefone++;
                 }
                 opcoes.push({
                     pessoaId: String(p.id),
-                    nome: p.nome || 'Sem nome',
-                    apelido: p.apelido || null,
-                    cpf: p.cpf || null,
+                    nome: p.nome || p.full_name || 'Sem nome',
+                    apelido: p.apelido || p.nickname || null,
+                    cpf: p.cpf || p.cpf_cnpj || null,
                     phones: phonesUnicos,
                     hasCurrentAvatar: temFoto,
                     jaPesquisado,
@@ -1744,7 +1779,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     return;
                 candidatos.push({
                     pessoaId: String(p.id),
-                    nome: p.nome || 'Sem nome',
+                    nome: p.nome || p.full_name || 'Sem nome',
                     phones: phonesUnicos,
                 });
             }
@@ -1766,7 +1801,8 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             const pessoa = pessoasById.get(String(match.pessoaId));
             if (!pessoa)
                 return;
-            const hasAvatar = Boolean(pessoa.avatar_path && String(pessoa.avatar_path).trim() !== '');
+            const avatarPath = pessoa.avatar_path || pessoa.caminho_avatar;
+            const hasAvatar = Boolean(avatarPath && String(avatarPath).trim() !== '');
             wppItems.push({
                 id: `whatsapp:${pessoa.id}`,
                 source: 'whatsapp',
@@ -1774,7 +1810,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                 sourcePhone: match.phone,
                 photoUrl: match.proxyPhotoUrl,
                 hasCurrentAvatar: hasAvatar,
-                currentAvatarUrl: hasAvatar ? resolveAvatar(pessoa.avatar_path) : null,
+                currentAvatarUrl: hasAvatar ? resolveAvatar(avatarPath) : null,
             });
         });
         return [...diff.toImportPhotos, ...wppItems];
@@ -2014,18 +2050,18 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         if (pessoasDb.length > 0)
             return;
         setIsLoadingPessoasWpp(true);
-        const toastId = toast.loading('Carregando tripulantes para busca no WhatsApp...');
+        const toastId = toast.loading(`Carregando ${entityLabel.toLowerCase()}s para busca no WhatsApp...`);
         try {
             const dbRes = await exportarDados();
             if (dbRes.error)
                 throw dbRes.error;
             const pessoasCarregadas = await mesclarStatusWpp(dbRes.data || []);
             setPessoasDb(pessoasCarregadas);
-            toast.success('Tripulantes carregados!', { id: toastId });
+            toast.success(`${entityLabel}s carregados!`, { id: toastId });
         }
         catch (err) {
-            console.error('Erro ao carregar tripulantes para WhatsApp:', err);
-            toast.error(`Erro ao carregar tripulantes: ${err?.message || 'Falha desconhecida'}`, { id: toastId });
+            console.error(`Erro ao carregar ${entityLabel.toLowerCase()}s para WhatsApp:`, err);
+            toast.error(`Erro ao carregar ${entityLabel.toLowerCase()}s: ${err?.message || 'Falha desconhecida'}`, { id: toastId });
         }
         finally {
             setIsLoadingPessoasWpp(false);
@@ -2190,16 +2226,18 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     ? 'Não foi possível baixar a foto do WhatsApp pela ponte local.'
                     : 'Não foi possível processar a imagem do Google.');
             }
-            const { path, error } = await handleAtualizarFoto(item.pessoa.id, blob, item.pessoa.avatar_path);
+            const avatarAtual = item.pessoa.avatar_path || item.pessoa.caminho_avatar;
+            const { path, error } = await handleAtualizarFoto(item.pessoa.id, blob, avatarAtual);
             if (error)
                 throw error;
             // Atualiza estado local com o path real gerado no storage
-            const updatedPath = path || item.pessoa.avatar_path;
-            setPessoasDb(prev => prev.map(p => p.id === item.pessoa.id ? { ...p, avatar_path: updatedPath } : p));
+            const updatedPath = path || avatarAtual;
+            setPessoasDb(prev => prev.map(p => p.id === item.pessoa.id ? { ...p, avatar_path: updatedPath, caminho_avatar: updatedPath } : p));
             if (item.source === 'whatsapp') {
                 setWppMatches(prev => prev.filter(m => m.pessoaId !== String(item.pessoa.id)));
             }
-            toast.success(`Foto de ${item.pessoa.nome} atualizada com sucesso!`, { id: toastId });
+            const nomeContato = item.pessoa.nome || item.pessoa.full_name || 'Contato';
+            toast.success(`Foto de ${nomeContato} atualizada com sucesso!`, { id: toastId });
             onSuccess();
         }
         catch (err) {
@@ -2217,9 +2255,11 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         const fontes = new Set(itensParaImportar.map(i => (i.source === 'whatsapp' ? 'WhatsApp' : 'Google')));
         const fontesLabel = Array.from(fontes).join(' e ');
         const substituicoes = itensParaImportar.filter(i => i.hasCurrentAvatar).length;
+        const rotuloEntidade = entityLabel.toLowerCase();
+        const rotuloGrupo = groupName || 'V&V';
         const msgConfirm = substituicoes > 0
-            ? `Deseja importar as fotos de ${itensParaImportar.length} tripulante(s) (${fontesLabel})?\n\nAtenção: ${substituicoes} tripulante(s) já possuem foto cadastrada no V&V e terão o avatar substituído.`
-            : `Deseja importar as fotos de ${itensParaImportar.length} tripulante(s) (${fontesLabel}) para o V&V?`;
+            ? `Deseja importar as fotos de ${itensParaImportar.length} ${rotuloEntidade}(s) (${fontesLabel})?\n\nAtenção: ${substituicoes} ${rotuloEntidade}(s) já possuem foto cadastrada no ${rotuloGrupo} e terão o avatar substituído.`
+            : `Deseja importar as fotos de ${itensParaImportar.length} ${rotuloEntidade}(s) (${fontesLabel}) para o ${rotuloGrupo}?`;
         if (!window.confirm(msgConfirm))
             return;
         setIsSyncing(true);
@@ -2239,7 +2279,8 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         for (let i = 0; i < total; i++) {
             const item = itensParaImportar[i];
             const fonteNome = item.source === 'whatsapp' ? 'WhatsApp' : 'Google';
-            addLog(`[${i + 1}/${total}] Processando foto (${fonteNome}) de "${item.pessoa.nome}"...`);
+            const nomeContato = item.pessoa.nome || item.pessoa.full_name || 'Contato';
+            addLog(`[${i + 1}/${total}] Processando foto (${fonteNome}) de "${nomeContato}"...`);
             try {
                 if (item.source === 'google' && !accessToken) {
                     throw new Error('Sessão do Google não conectada para baixar foto do Google.');
@@ -2247,17 +2288,18 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                 const blob = await baixarEComprimirFoto(item);
                 if (!blob)
                     throw new Error(`Falha no download da imagem (${fonteNome})`);
-                const { path, error } = await handleAtualizarFoto(item.pessoa.id, blob, item.pessoa.avatar_path);
+                const avatarAtual = item.pessoa.avatar_path || item.pessoa.caminho_avatar;
+                const { path, error } = await handleAtualizarFoto(item.pessoa.id, blob, avatarAtual);
                 if (error)
                     throw error;
                 sucessos++;
                 if (path) {
-                    setPessoasDb(prev => prev.map(p => p.id === item.pessoa.id ? { ...p, avatar_path: path } : p));
+                    setPessoasDb(prev => prev.map(p => p.id === item.pessoa.id ? { ...p, avatar_path: path, caminho_avatar: path } : p));
                 }
                 if (item.source === 'whatsapp') {
                     wppImportados.add(String(item.pessoa.id));
                 }
-                addLog(`  ↳ ✅ Foto de "${item.pessoa.nome}" salva com sucesso.`);
+                addLog(`  ↳ ✅ Foto de "${nomeContato}" salva com sucesso.`);
             }
             catch (err) {
                 falhas++;
