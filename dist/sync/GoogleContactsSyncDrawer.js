@@ -560,8 +560,8 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
     const obterNomeGoogleParaParente = useCallback((relacionadoId, parenteObj) => {
         if (!relacionadoId)
             return parenteObj?.nome?.trim() || '';
-        // 1. Tenta achar no Google por VV_ID
-        let gCont = googleContacts.find(gc => (gc.userDefined || []).some((ud) => ud.key === 'VV_ID' && ud.value === relacionadoId));
+        // 1. Tenta achar no Google por appIdKey
+        let gCont = googleContacts.find(gc => (gc.userDefined || []).some((ud) => (ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value === relacionadoId));
         const parente = parenteObj || pessoasDb.find(x => x.id === relacionadoId);
         // 2. Tenta achar no Google por nome normalizado
         if (!gCont && parente?.nome) {
@@ -616,7 +616,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                 }
             });
             (c.userDefined || []).forEach((ud) => {
-                if (ud.key === 'VV_ID' && ud.value) {
+                if ((ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value) {
                     googleMapByVVId.set(ud.value, c);
                 }
             });
@@ -826,7 +826,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             // Metadados Corporativos Imutáveis (userDefined)
             const userDefinedList = [];
             if (pessoa.id) {
-                userDefinedList.push({ key: 'VV_ID', value: String(pessoa.id) });
+                userDefinedList.push({ key: appIdKey, value: String(pessoa.id) });
             }
             if (pessoa.cpf) {
                 const docKey = pessoa.tipo_pessoa === 'pj' ? 'CNPJ' : 'CPF';
@@ -1184,10 +1184,10 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         // 3. Google -> Banco de Dados (Bidirecional)
         const boletzaoGroupId = googleGroups["👽 bolETzão"] || googleGroupsLower["👽 boletzão"] || googleGroupsLower["👽 boletzao"];
         googleContacts.forEach(gContact => {
-            // 1. Tenta achar por VV_ID
+            // 1. Tenta achar por appIdKey
             let pessoaDb = null;
             for (const ud of gContact.userDefined || []) {
-                if (ud.key === 'VV_ID' && ud.value) {
+                if ((ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value) {
                     pessoaDb = pessoasDb.find(p => p.id === ud.value);
                     if (pessoaDb)
                         break;
@@ -1666,7 +1666,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         // 2. Metadados Corporativos Imutáveis (userDefined)
         const userDefinedList = [];
         if (pessoa.id) {
-            userDefinedList.push({ key: 'VV_ID', value: String(pessoa.id) });
+            userDefinedList.push({ key: appIdKey, value: String(pessoa.id) });
         }
         if (pessoa.cpf) {
             const docKey = pessoa.tipo_pessoa === 'pj' ? 'CNPJ' : 'CPF';
@@ -2311,7 +2311,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         const toastId = toast.loading(`Enviando relação de ${relItem.pessoa.nome} para o Google...`);
         try {
             const pessoaId = relItem.pessoa.id;
-            const gCont = relItem.googleContact || googleContacts.find(gc => (gc.userDefined || []).some((ud) => ud.key === 'VV_ID' && ud.value === pessoaId) ||
+            const gCont = relItem.googleContact || googleContacts.find(gc => (gc.userDefined || []).some((ud) => (ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value === pessoaId) ||
                 gc.norm_name === normalizarNome(relItem.pessoa.nome));
             if (!gCont) {
                 toast.error(`"${relItem.pessoa.nome}" ainda não foi enviado ao Google. Envie o perfil primeiro na aba "Novos no Google".`, { id: toastId });
@@ -2366,7 +2366,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             const pessoasUnicas = Array.from(pessoasMap.values());
             const resourceNamesMap = new Map();
             for (const p of pessoasUnicas) {
-                const gCont = googleContacts.find(gc => (gc.userDefined || []).some((ud) => ud.key === 'VV_ID' && ud.value === p.id) ||
+                const gCont = googleContacts.find(gc => (gc.userDefined || []).some((ud) => (ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value === p.id) ||
                     gc.norm_name === normalizarNome(p.nome));
                 if (gCont) {
                     resourceNamesMap.set(p.id, gCont.resourceName);

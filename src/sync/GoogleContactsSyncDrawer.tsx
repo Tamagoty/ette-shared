@@ -57,8 +57,6 @@ import type {
   FamilyRelationSyncItem,
   WhatsAppScanState,
   WhatsAppSelectablePerson,
-  GoogleSyncTab,
-  GoogleSyncDiff,
   DivergentContact,
   SyncDifference,
 } from './types.js';
@@ -75,8 +73,8 @@ export interface GoogleContactsSyncDrawerProps {
   tabelaPessoas?: string;        // default: 'pessoas'
   tabelaConfiguracoes?: string;  // default: 'configuracoes'
   storageBucket?: string;        // default: 'avatars'
-  exportarDados: () => Promise<{ data: any[]; error: any }>;
-  listarTags?: () => Promise<{ data: any[]; error: any }>;
+  exportarDados: (...args: any[]) => Promise<{ data: any[] | null; error: any }>;
+  listarTags?: (...args: any[]) => Promise<{ data: any[] | null; error: any }>;
   getAvatarUrl?: (path: string | null) => string | null;
   atualizarFotoPerfil?: (pessoaId: string, blob: Blob, oldPath?: string | null) => Promise<{ path: string | null; error: any }>;
   adicionarRelacionamento?: (pessoaId: string, relacionadoId: string, tipo: string) => Promise<{ error: any }>;
@@ -693,8 +691,8 @@ export default function GoogleContactsSyncDrawer({
   const obterNomeGoogleParaParente = useCallback((relacionadoId: string, parenteObj?: any): string => {
     if (!relacionadoId) return parenteObj?.nome?.trim() || '';
     
-    // 1. Tenta achar no Google por VV_ID
-    let gCont = googleContacts.find(gc => (gc.userDefined || []).some((ud: any) => ud.key === 'VV_ID' && ud.value === relacionadoId));
+    // 1. Tenta achar no Google por appIdKey
+    let gCont = googleContacts.find(gc => (gc.userDefined || []).some((ud: any) => (ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value === relacionadoId));
     
     const parente = parenteObj || pessoasDb.find(x => x.id === relacionadoId);
 
@@ -758,7 +756,7 @@ export default function GoogleContactsSyncDrawer({
         }
       });
       (c.userDefined || []).forEach((ud: any) => {
-        if (ud.key === 'VV_ID' && ud.value) {
+        if ((ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value) {
           googleMapByVVId.set(ud.value, c);
         }
       });
@@ -977,7 +975,7 @@ export default function GoogleContactsSyncDrawer({
       // Metadados Corporativos Imutáveis (userDefined)
       const userDefinedList: Array<{ key: string; value: string }> = [];
       if (pessoa.id) {
-        userDefinedList.push({ key: 'VV_ID', value: String(pessoa.id) });
+        userDefinedList.push({ key: appIdKey, value: String(pessoa.id) });
       }
       if (pessoa.cpf) {
         const docKey = pessoa.tipo_pessoa === 'pj' ? 'CNPJ' : 'CPF';
@@ -1363,10 +1361,10 @@ export default function GoogleContactsSyncDrawer({
     // 3. Google -> Banco de Dados (Bidirecional)
     const boletzaoGroupId = googleGroups["👽 bolETzão"] || googleGroupsLower["👽 boletzão"] || googleGroupsLower["👽 boletzao"];
     googleContacts.forEach(gContact => {
-      // 1. Tenta achar por VV_ID
+      // 1. Tenta achar por appIdKey
       let pessoaDb: any = null;
       for (const ud of gContact.userDefined || []) {
-        if (ud.key === 'VV_ID' && ud.value) {
+        if ((ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value) {
           pessoaDb = pessoasDb.find(p => p.id === ud.value);
           if (pessoaDb) break;
         }
@@ -1880,7 +1878,7 @@ export default function GoogleContactsSyncDrawer({
     // 2. Metadados Corporativos Imutáveis (userDefined)
     const userDefinedList: Array<{ key: string; value: string }> = [];
     if (pessoa.id) {
-      userDefinedList.push({ key: 'VV_ID', value: String(pessoa.id) });
+      userDefinedList.push({ key: appIdKey, value: String(pessoa.id) });
     }
     if (pessoa.cpf) {
       const docKey = pessoa.tipo_pessoa === 'pj' ? 'CNPJ' : 'CPF';
@@ -2592,7 +2590,7 @@ export default function GoogleContactsSyncDrawer({
     try {
       const pessoaId = relItem.pessoa.id;
       const gCont = relItem.googleContact || googleContacts.find(gc => 
-        (gc.userDefined || []).some((ud: any) => ud.key === 'VV_ID' && ud.value === pessoaId) ||
+        (gc.userDefined || []).some((ud: any) => (ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value === pessoaId) ||
         gc.norm_name === normalizarNome(relItem.pessoa.nome)
       );
 
@@ -2659,7 +2657,7 @@ export default function GoogleContactsSyncDrawer({
 
       for (const p of pessoasUnicas) {
         const gCont = googleContacts.find(gc => 
-          (gc.userDefined || []).some((ud: any) => ud.key === 'VV_ID' && ud.value === p.id) ||
+          (gc.userDefined || []).some((ud: any) => (ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value === p.id) ||
           gc.norm_name === normalizarNome(p.nome)
         );
         if (gCont) {

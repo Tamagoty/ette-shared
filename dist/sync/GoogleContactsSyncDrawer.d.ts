@@ -11,12 +11,12 @@ export interface GoogleContactsSyncDrawerProps {
     tabelaPessoas?: string;
     tabelaConfiguracoes?: string;
     storageBucket?: string;
-    exportarDados: () => Promise<{
-        data: any[];
+    exportarDados: (...args: any[]) => Promise<{
+        data: any[] | null;
         error: any;
     }>;
-    listarTags?: () => Promise<{
-        data: any[];
+    listarTags?: (...args: any[]) => Promise<{
+        data: any[] | null;
         error: any;
     }>;
     getAvatarUrl?: (path: string | null) => string | null;
