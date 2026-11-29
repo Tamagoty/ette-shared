@@ -511,10 +511,10 @@ export const TabFotos: React.FC<TabFotosProps> = ({
         <div>
           <h4 className="font-bold text-surface-light text-sm flex items-center gap-2">
             <Camera className="w-4 h-4 text-et-green" />
-            Central de Fotos ({toImportPhotos.length})
+            Central de Fotos — {appName || 'Ettê'} ({toImportPhotos.length})
           </h4>
           <p className="text-xs text-cosmic-light/70 mt-0.5">
-            Sincronize avatares do Google e do WhatsApp com comparativo inteligente sob demanda de hash visual. Fotos antigas no storage são limpas automaticamente.
+            Sincronize avatares de {entityLabel.toLowerCase()}s do Google e do WhatsApp com comparativo inteligente sob demanda de hash visual. Fotos antigas no storage são limpas automaticamente.
           </p>
         </div>
 
@@ -1203,8 +1203,23 @@ export const TabFotos: React.FC<TabFotosProps> = ({
                   : "bg-surface-dark text-cosmic-light hover:text-surface-light border border-cosmic-light/10"
               )}
             >
-              Sem Foto no V&V ({qtdSemFoto})
+              Sem Foto no {groupName || 'V&V'} ({qtdSemFoto})
             </button>
+
+            {qtdNaoComparadas > 0 && (
+              <button
+                type="button"
+                onClick={() => setFiltroStatusFoto('nao_comparadas')}
+                className={clsx(
+                  "px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 cursor-pointer text-xs",
+                  filtroStatusFoto === 'nao_comparadas'
+                    ? "bg-zinc-200 text-surface-dark font-extrabold shadow-sm"
+                    : "bg-zinc-500/10 text-zinc-300 hover:text-zinc-200 border border-zinc-500/30"
+                )}
+              >
+                Não Comparadas ({qtdNaoComparadas})
+              </button>
+            )}
 
             {qtdDiferentes > 0 && (
               <button
@@ -1236,7 +1251,7 @@ export const TabFotos: React.FC<TabFotosProps> = ({
               </button>
             )}
 
-            {qtdComFoto > 0 && qtdDiferentes === 0 && qtdIdenticas === 0 && (
+            {qtdComFoto > 0 && qtdDiferentes === 0 && qtdIdenticas === 0 && qtdNaoComparadas === 0 && (
               <button
                 type="button"
                 onClick={() => setFiltroStatusFoto('com_foto')}
