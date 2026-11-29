@@ -59,6 +59,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const isDisabled = disabled || isLoading;
+    const isBrand = variant === 'primary' || variant === 'brand';
+    const computedStyle = isBrand
+      ? {
+          backgroundColor: 'var(--color-brand-primary, #3BAA51)',
+          color: 'var(--color-brand-contrast, #ffffff)',
+          ...props.style,
+        }
+      : props.style;
 
     return (
       <motion.button
@@ -66,6 +74,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         whileHover={isDisabled ? undefined : { scale: 1.02 }}
         whileTap={isDisabled ? undefined : { scale: 0.97 }}
         disabled={isDisabled}
+        style={computedStyle}
         className={clsx(
           baseStyles,
           variants[variant],

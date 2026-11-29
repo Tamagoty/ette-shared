@@ -21,7 +21,15 @@ export const Button = forwardRef(({ children, variant = 'primary', size = 'md', 
         lg: 'px-7 py-3 text-base',
     };
     const isDisabled = disabled || isLoading;
-    return (_jsxs(motion.button, { ref: ref, whileHover: isDisabled ? undefined : { scale: 1.02 }, whileTap: isDisabled ? undefined : { scale: 0.97 }, disabled: isDisabled, className: clsx(baseStyles, variants[variant], sizes[size], fullWidth && 'w-full', isDisabled && 'opacity-50 cursor-not-allowed pointer-events-none', className), ...props, children: [isLoading ? (_jsx(Loader2, { className: "w-4 h-4 animate-spin shrink-0" })) : (icon && iconPosition === 'left' && _jsx("span", { className: "shrink-0", children: icon })), children, !isLoading && icon && iconPosition === 'right' && (_jsx("span", { className: "shrink-0", children: icon }))] }));
+    const isBrand = variant === 'primary' || variant === 'brand';
+    const computedStyle = isBrand
+        ? {
+            backgroundColor: 'var(--color-brand-primary, #3BAA51)',
+            color: 'var(--color-brand-contrast, #ffffff)',
+            ...props.style,
+        }
+        : props.style;
+    return (_jsxs(motion.button, { ref: ref, whileHover: isDisabled ? undefined : { scale: 1.02 }, whileTap: isDisabled ? undefined : { scale: 0.97 }, disabled: isDisabled, style: computedStyle, className: clsx(baseStyles, variants[variant], sizes[size], fullWidth && 'w-full', isDisabled && 'opacity-50 cursor-not-allowed pointer-events-none', className), ...props, children: [isLoading ? (_jsx(Loader2, { className: "w-4 h-4 animate-spin shrink-0" })) : (icon && iconPosition === 'left' && _jsx("span", { className: "shrink-0", children: icon })), children, !isLoading && icon && iconPosition === 'right' && (_jsx("span", { className: "shrink-0", children: icon }))] }));
 });
 Button.displayName = 'Button';
 export default Button;
