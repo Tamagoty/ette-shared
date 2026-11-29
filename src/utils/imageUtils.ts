@@ -87,7 +87,7 @@ export const comprimirImagem = async (
    dHash Perceptual para Deduplicação e Comparativo de Fotos (WhatsApp / Supabase)
    ========================================================================= */
 
-export type PhotoDiffStatus = 'new' | 'checking' | 'identical' | 'different' | 'unknown';
+export type PhotoDiffStatus = 'new' | 'checking' | 'identical' | 'different' | 'unknown' | 'not_checked';
 
 export interface PhotoHashComparison {
   status: PhotoDiffStatus;

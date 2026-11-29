@@ -1,10 +1,10 @@
 // src/pages/pessoas/components/googleSync/tabs/TabFotos.tsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Camera, CheckSquare, Square, Download, Upload,
   Loader2, CheckCircle2, Image as ImageIcon, Search, ShieldAlert, ArrowRight,
   MessageCircle, RefreshCw, QrCode, Power, LogOut, Settings, ShieldCheck, X, Terminal, Info,
-  Smartphone, Plus, Sparkles, UserCheck
+  Smartphone, Plus, Sparkles, UserCheck, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { mascaraCPFouCNPJ, formatarCelular } from '../../utils/index.js';
@@ -23,7 +23,7 @@ import type {
 
 export type { WhatsAppRitmo };
 
-type FiltroStatusFoto = 'todas' | 'sem_foto' | 'diferentes' | 'identicas' | 'com_foto';
+type FiltroStatusFoto = 'todas' | 'sem_foto' | 'diferentes' | 'identicas' | 'nao_comparadas' | 'com_foto';
 
 interface TabFotosProps {
   toImportPhotos: ContactPhotoSyncItem[];
@@ -31,6 +31,11 @@ interface TabFotosProps {
   isSyncing: boolean;
   importingPhotoId: string | null;
   isGoogleConnected: boolean;
+  appName?: string;
+  groupName?: string;
+  entityLabel?: string;
+  onCompararHashes?: (itens: ContactPhotoSyncItem[]) => Promise<void>;
+  isComparingHashes?: boolean;
   wppBridgeUrl: string;
   onSaveWppBridgeUrl: (url: string) => void;
   wppProfile: string;
@@ -74,6 +79,11 @@ export const TabFotos: React.FC<TabFotosProps> = ({
   isSyncing,
   importingPhotoId,
   isGoogleConnected,
+  appName = 'Vai e Volta',
+  groupName = 'V&V',
+  entityLabel = 'Tripulante',
+  onCompararHashes,
+  isComparingHashes = false,
   wppBridgeUrl,
   onSaveWppBridgeUrl,
   wppProfile,
@@ -209,6 +219,14 @@ export const TabFotos: React.FC<TabFotosProps> = ({
     () => toImportPhotos.filter(p => p.hasCurrentAvatar && p.diffStatus === 'identical').length,
     [toImportPhotos]
   );
+  const qtdNaoComparadas = useMemo(
+    () => toImportPhotos.filter(p => p.hasCurrentAvatar && p.diffStatus === 'not_checked').length,
+    [toImportPhotos]
+  );
+
+  // Estados da Paginação
+  const [paginaAtual, setPaginaAtual] = useState(1);
+  const [itensPorPagina, setItensPorPagina] = useState(24);
 
   // Lista filtrada
   const fotosFiltradas = useMemo(() => {
@@ -226,6 +244,8 @@ export const TabFotos: React.FC<TabFotosProps> = ({
       list = list.filter(item => item.hasCurrentAvatar && item.diffStatus === 'different');
     } else if (filtroStatusFoto === 'identicas') {
       list = list.filter(item => item.hasCurrentAvatar && item.diffStatus === 'identical');
+    } else if (filtroStatusFoto === 'nao_comparadas') {
+      list = list.filter(item => item.hasCurrentAvatar && item.diffStatus === 'not_checked');
     }
 
     if (searchFoto.trim() !== '') {
@@ -245,6 +265,27 @@ export const TabFotos: React.FC<TabFotosProps> = ({
 
     return list;
   }, [toImportPhotos, filtroFonte, filtroStatusFoto, searchFoto]);
+
+  // Reseta página ao mudar filtros ou busca
+  useEffect(() => {
+    setPaginaAtual(1);
+  }, [searchFoto, filtroStatusFoto, filtroFonte]);
+
+  const totalPaginas = Math.max(1, Math.ceil(fotosFiltradas.length / itensPorPagina));
+  const paginaValida = Math.min(Math.max(1, paginaAtual), totalPaginas);
+
+  // Fatiamento paginado da lista
+  const fotosPaginadas = useMemo(() => {
+    const inicio = (paginaValida - 1) * itensPorPagina;
+    return fotosFiltradas.slice(inicio, inicio + itensPorPagina);
+  }, [fotosFiltradas, paginaValida, itensPorPagina]);
+
+  // Contatos da página atual que já têm foto mas ainda não tiveram o hash comparado
+  const itensPaginaPendentes = useMemo(() => {
+    return fotosPaginadas.filter(
+      item => item.hasCurrentAvatar && item.diffStatus === 'not_checked'
+    );
+  }, [fotosPaginadas]);
 
   // Na seleção em massa, evita marcar fotos idênticas (a não ser que o filtro ativo seja 'identicas')
   const alvosSelecionaveis = useMemo(() => {
@@ -329,16 +370,28 @@ export const TabFotos: React.FC<TabFotosProps> = ({
   };
 
   const renderDiffBadge = (item: ContactPhotoSyncItem) => {
+    const nomeSistema = groupName || 'V&V';
+
     if (!item.hasCurrentAvatar) {
       return (
         <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[9px] font-bold border border-emerald-500/40 shrink-0">
-          Sem foto no V&V
+          Sem foto no {nomeSistema}
+        </span>
+      );
+    }
+    if (item.diffStatus === 'not_checked') {
+      return (
+        <span
+          className="px-2 py-0.5 rounded-md bg-zinc-500/15 text-zinc-300 text-[9px] font-bold border border-zinc-500/30 shrink-0 flex items-center gap-1"
+          title="Hash visual ainda não comparado. Clique em 'Comparar' para verificar se a foto mudou."
+        >
+          Aguardando comparação
         </span>
       );
     }
     if (item.diffStatus === 'checking') {
       return (
-        <span className="px-2 py-0.5 rounded-md bg-cosmic-light/10 text-cosmic-light text-[9px] font-bold border border-cosmic-light/25 shrink-0 flex items-center gap-1">
+        <span className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[9px] font-bold border border-sky-500/35 shrink-0 flex items-center gap-1">
           <Loader2 className="w-2.5 h-2.5 animate-spin" /> Comparando hash...
         </span>
       );
@@ -347,7 +400,7 @@ export const TabFotos: React.FC<TabFotosProps> = ({
       return (
         <span
           className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[9px] font-bold border border-sky-500/30 shrink-0 flex items-center gap-1"
-          title="O hash visual indica que esta foto é a mesma já cadastrada no V&V"
+          title={`O hash visual indica que esta foto é a mesma já cadastrada no ${nomeSistema}`}
         >
           <CheckCircle2 size={10} />
           Idêntica à atual{typeof item.diffSimilarity === 'number' ? ` (${item.diffSimilarity}%)` : ''}
@@ -358,7 +411,7 @@ export const TabFotos: React.FC<TabFotosProps> = ({
       return (
         <span
           className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[9px] font-bold border border-amber-500/45 shrink-0 flex items-center gap-1"
-          title="O hash visual detectou que esta foto é diferente da cadastrada atualmente no V&V"
+          title={`O hash visual detectou que esta foto é diferente da cadastrada atualmente no ${nomeSistema}`}
         >
           <Sparkles size={10} />
           Foto diferente{typeof item.diffSimilarity === 'number' ? ` (${item.diffSimilarity}% similar)` : ''}
@@ -372,6 +425,85 @@ export const TabFotos: React.FC<TabFotosProps> = ({
     );
   };
 
+  const renderPaginacao = () => {
+    if (fotosFiltradas.length === 0) return null;
+
+    const inicioIdx = (paginaValida - 1) * itensPorPagina + 1;
+    const fimIdx = Math.min(paginaValida * itensPorPagina, fotosFiltradas.length);
+
+    return (
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 bg-cosmic-void/40 border border-cosmic-light/10 rounded-2xl text-xs">
+        <div className="flex items-center gap-2 text-cosmic-light">
+          <span>
+            Exibindo <strong className="text-surface-light">{inicioIdx}–{fimIdx}</strong> de{' '}
+            <strong className="text-surface-light">{fotosFiltradas.length}</strong> contatos
+          </span>
+          <span className="text-cosmic-light/40">•</span>
+          <div className="flex items-center gap-1.5">
+            <span>Por pág:</span>
+            <select
+              value={itensPorPagina}
+              onChange={e => {
+                setItensPorPagina(Number(e.target.value));
+                setPaginaAtual(1);
+              }}
+              className="bg-surface-dark border border-cosmic-light/20 rounded-lg px-2 py-1 text-xs text-surface-light outline-none focus:border-et-green cursor-pointer"
+            >
+              <option value={12}>12</option>
+              <option value={24}>24</option>
+              <option value={48}>48</option>
+              <option value={96}>96</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={paginaValida <= 1}
+            onClick={() => setPaginaAtual(1)}
+            className="p-1.5 rounded-lg text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            title="Primeira página"
+          >
+            <ChevronsLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={paginaValida <= 1}
+            onClick={() => setPaginaAtual(prev => Math.max(1, prev - 1))}
+            className="p-1.5 rounded-lg text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            title="Página anterior"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <span className="px-3 py-1 text-xs font-medium text-surface-light">
+            Página <strong className="text-et-green">{paginaValida}</strong> de <strong>{totalPaginas}</strong>
+          </span>
+
+          <button
+            type="button"
+            disabled={paginaValida >= totalPaginas}
+            onClick={() => setPaginaAtual(prev => Math.min(totalPaginas, prev + 1))}
+            className="p-1.5 rounded-lg text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            title="Próxima página"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={paginaValida >= totalPaginas}
+            onClick={() => setPaginaAtual(totalPaginas)}
+            className="p-1.5 rounded-lg text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+            title="Última página"
+          >
+            <ChevronsRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4">
       {/* BARRA SUPERIOR: KPI E AÇÕES EM LOTE */}
@@ -382,12 +514,30 @@ export const TabFotos: React.FC<TabFotosProps> = ({
             Central de Fotos ({toImportPhotos.length})
           </h4>
           <p className="text-xs text-cosmic-light/70 mt-0.5">
-            Sincronize avatares do Google e do WhatsApp com comparativo inteligente de hash visual. Fotos antigas no storage são limpas automaticamente.
+            Sincronize avatares do Google e do WhatsApp com comparativo inteligente sob demanda de hash visual. Fotos antigas no storage são limpas automaticamente.
           </p>
         </div>
 
         {/* AÇÕES EM LOTE */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onCompararHashes && itensPaginaPendentes.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isSyncing || Boolean(isComparingHashes)}
+              onClick={() => onCompararHashes(itensPaginaPendentes)}
+              className="text-xs flex items-center gap-1.5 border-sky-500/35 text-sky-300 hover:bg-sky-500/15"
+              title="Baixar e comparar hashes das fotos da página atual que possuem foto"
+            >
+              {isComparingHashes ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Search className="w-3.5 h-3.5 text-sky-400" />
+              )}
+              <span>Comparar Hashes Desta Página ({itensPaginaPendentes.length})</span>
+            </Button>
+          )}
+
           {alvosSelecionaveis.length > 0 && (
             <Button
               variant="secondary"
@@ -1182,181 +1332,203 @@ export const TabFotos: React.FC<TabFotosProps> = ({
           <p className="font-bold text-surface-light text-sm">Nenhum contato corresponde ao filtro aplicado.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {fotosFiltradas.map(item => {
-            const isSelected = selecionadosFotos.has(item.id);
-            const isImportingThis = importingPhotoId === item.id;
-            const isWhatsApp = item.source === 'whatsapp';
-            const isIdentical = item.hasCurrentAvatar && item.diffStatus === 'identical';
-            const isDifferent = item.hasCurrentAvatar && item.diffStatus === 'different';
+        <div className="space-y-3.5">
+          {/* BARRA DE PAGINAÇÃO SUPERIOR */}
+          {renderPaginacao()}
 
-            return (
-              <div
-                key={item.id}
-                className={clsx(
-                  "p-3.5 bg-cosmic-void/40 border rounded-2xl space-y-3 shadow-md transition-all",
-                  isSelected
-                    ? "border-et-green bg-cosmic-void/70 ring-1 ring-et-green/40"
-                    : isDifferent
-                      ? "border-amber-500/35 hover:border-amber-400/60"
-                      : isIdentical
-                        ? "border-cosmic-light/10 opacity-75 hover:opacity-100"
-                        : "border-cosmic-light/10 hover:border-cosmic-light/25"
-                )}
-              >
-                {/* CABEÇALHO DO CARD */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => toggleSelecionarFoto(item.id)}
-                      className="text-cosmic-light hover:text-et-green transition-colors cursor-pointer"
-                    >
-                      {isSelected ? (
-                        <CheckSquare className="w-4 h-4 text-et-green" />
-                      ) : (
-                        <Square className="w-4 h-4 text-cosmic-light/50" />
-                      )}
-                    </button>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+            {fotosPaginadas.map(item => {
+              const isSelected = selecionadosFotos.has(item.id);
+              const isImportingThis = importingPhotoId === item.id;
+              const isWhatsApp = item.source === 'whatsapp';
+              const isIdentical = item.hasCurrentAvatar && item.diffStatus === 'identical';
+              const isDifferent = item.hasCurrentAvatar && item.diffStatus === 'different';
 
-                    <div className="min-w-0">
-                      <span className="font-bold text-surface-light text-xs block truncate" title={item.pessoa.nome}>
-                        {item.pessoa.nome}
-                        {item.pessoa.apelido && (
-                          <span className="text-cosmic-light/70 font-normal ml-1">
-                            ({item.pessoa.apelido})
+              return (
+                <div
+                  key={item.id}
+                  className={clsx(
+                    "p-3.5 bg-cosmic-void/40 border rounded-2xl space-y-3 shadow-md transition-all",
+                    isSelected
+                      ? "border-et-green bg-cosmic-void/70 ring-1 ring-et-green/40"
+                      : isDifferent
+                        ? "border-amber-500/35 hover:border-amber-400/60"
+                        : isIdentical
+                          ? "border-cosmic-light/10 opacity-75 hover:opacity-100"
+                          : "border-cosmic-light/10 hover:border-cosmic-light/25"
+                  )}
+                >
+                  {/* CABEÇALHO DO CARD */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleSelecionarFoto(item.id)}
+                        className="text-cosmic-light hover:text-et-green transition-colors cursor-pointer"
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="w-4 h-4 text-et-green" />
+                        ) : (
+                          <Square className="w-4 h-4 text-cosmic-light/50" />
+                        )}
+                      </button>
+
+                      <div className="min-w-0">
+                        <span className="font-bold text-surface-light text-xs block truncate" title={item.pessoa.nome}>
+                          {item.pessoa.nome}
+                          {item.pessoa.apelido && (
+                            <span className="text-cosmic-light/70 font-normal ml-1">
+                              ({item.pessoa.apelido})
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[10px] text-cosmic-light/70 block truncate font-mono">
+                          {item.pessoa.cpf ? mascaraCPFouCNPJ(item.pessoa.cpf) : 'Sem documento'}
+                        </span>
+                        {isWhatsApp && item.sourcePhone && (
+                          <span className="text-[10px] text-emerald-300/90 block truncate font-mono">
+                            {formatarCelular(item.sourcePhone)}
                           </span>
                         )}
-                      </span>
-                      <span className="text-[10px] text-cosmic-light/70 block truncate font-mono">
-                        {item.pessoa.cpf ? mascaraCPFouCNPJ(item.pessoa.cpf) : 'Sem documento'}
-                      </span>
-                      {isWhatsApp && item.sourcePhone && (
-                        <span className="text-[10px] text-emerald-300/90 block truncate font-mono">
-                          {formatarCelular(item.sourcePhone)}
-                        </span>
-                      )}
+                      </div>
                     </div>
+
+                    {/* STATUS / DIFF BADGE */}
+                    {renderDiffBadge(item)}
                   </div>
 
-                  {/* STATUS / DIFF BADGE */}
-                  {renderDiffBadge(item)}
-                </div>
-
-                {/* COMPARAÇÃO VISUAL: V&V vs GOOGLE / WHATSAPP */}
-                <div className="flex items-center justify-between bg-cosmic-void/60 p-2.5 rounded-xl border border-cosmic-light/10 gap-3">
-                  {/* Avatar Atual no V&V */}
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Avatar
-                      url={item.currentAvatarUrl || null}
-                      fallback={item.pessoa.nome}
-                      size="md"
-                    />
-                    <div className="min-w-0">
-                      <span className="text-[9px] font-bold text-cosmic-light/60 uppercase tracking-wider block">
-                        No V&V
-                      </span>
-                      <span className="text-[11px] font-medium text-surface-light truncate block">
-                        {item.hasCurrentAvatar ? 'Foto atual' : 'Avatar padrão'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Seta Divisória */}
-                  <ArrowRight className="w-4 h-4 text-cosmic-light/40 shrink-0" />
-
-                  {/* Foto Disponível no Google ou WhatsApp */}
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={clsx(
-                        "w-10 h-10 rounded-full overflow-hidden border-2 bg-cosmic-void shrink-0 shadow-sm relative",
-                        isWhatsApp ? "border-emerald-400/60" : "border-et-green/60"
-                      )}
-                    >
-                      <img
-                        src={item.photoUrl}
-                        alt={item.pessoa.nome}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                        onError={e => {
-                          (e.currentTarget as HTMLElement).style.display = 'none';
-                        }}
+                  {/* COMPARAÇÃO VISUAL: SISTEMA vs GOOGLE / WHATSAPP */}
+                  <div className="flex items-center justify-between bg-cosmic-void/60 p-2.5 rounded-xl border border-cosmic-light/10 gap-3">
+                    {/* Avatar Atual no Sistema */}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Avatar
+                        url={item.currentAvatarUrl || null}
+                        fallback={item.pessoa.nome}
+                        size="md"
                       />
-                      <span
-                        className={clsx(
-                          "absolute -bottom-0.5 -right-0.5 text-[7px] font-bold px-1 rounded-full",
-                          isWhatsApp ? "bg-emerald-500 text-surface-dark" : "bg-et-green text-surface-dark"
-                        )}
-                      >
-                        {isWhatsApp ? 'W' : 'G'}
-                      </span>
+                      <div className="min-w-0">
+                        <span className="text-[9px] font-bold text-cosmic-light/60 uppercase tracking-wider block">
+                          No {groupName || 'V&V'}
+                        </span>
+                        <span className="text-[11px] font-medium text-surface-light truncate block">
+                          {item.hasCurrentAvatar ? 'Foto atual' : 'Avatar padrão'}
+                        </span>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <span
+
+                    {/* Seta Divisória */}
+                    <ArrowRight className="w-4 h-4 text-cosmic-light/40 shrink-0" />
+
+                    {/* Foto Disponível no Google ou WhatsApp */}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
                         className={clsx(
-                          "text-[9px] font-bold uppercase tracking-wider block",
-                          isWhatsApp ? "text-emerald-400" : "text-et-green"
+                          "w-10 h-10 rounded-full overflow-hidden border-2 bg-cosmic-void shrink-0 shadow-sm relative",
+                          isWhatsApp ? "border-emerald-400/60" : "border-et-green/60"
                         )}
                       >
-                        {isWhatsApp ? 'No WhatsApp' : 'No Google'}
-                      </span>
-                      <span className="text-[11px] font-medium text-surface-light truncate block">
-                        {isIdentical ? 'Mesma imagem' : isDifferent ? 'Imagem nova' : 'Foto Real'}
-                      </span>
+                        <img
+                          src={item.photoUrl}
+                          alt={item.pessoa.nome}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                          onError={e => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                        <span
+                          className={clsx(
+                            "absolute -bottom-0.5 -right-0.5 text-[7px] font-bold px-1 rounded-full",
+                            isWhatsApp ? "bg-emerald-500 text-surface-dark" : "bg-et-green text-surface-dark"
+                          )}
+                        >
+                          {isWhatsApp ? 'W' : 'G'}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <span
+                          className={clsx(
+                            "text-[9px] font-bold uppercase tracking-wider block",
+                            isWhatsApp ? "text-emerald-400" : "text-et-green"
+                          )}
+                        >
+                          {isWhatsApp ? 'No WhatsApp' : 'No Google'}
+                        </span>
+                        <span className="text-[11px] font-medium text-surface-light truncate block">
+                          {isIdentical ? 'Mesma imagem' : isDifferent ? 'Imagem nova' : 'Foto Real'}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* AÇÕES DO CARD */}
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  {isWhatsApp && (
+                  {/* AÇÕES DO CARD */}
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    {onCompararHashes && item.hasCurrentAvatar && item.diffStatus === 'not_checked' && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isSyncing || wppScanState.isScanning || Boolean(isComparingHashes)}
+                        onClick={() => onCompararHashes([item])}
+                        className="text-xs py-1 px-2.5 text-sky-400 hover:text-sky-300 hover:bg-sky-500/10 border border-sky-500/25"
+                        title="Comparar hash visual desta foto com o avatar atual"
+                      >
+                        <Search className="w-3.5 h-3.5 mr-1" />
+                        Comparar
+                      </Button>
+                    )}
+
+                    {isWhatsApp && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isSyncing || wppScanState.isScanning || Boolean(isImportingThis)}
+                        onClick={() => onDescartarFoto(item)}
+                        className="text-xs py-1 px-2.5 text-cosmic-light hover:text-red-300 hover:bg-red-500/10"
+                        title="Descartar esta foto encontrada no WhatsApp"
+                      >
+                        <X className="w-3.5 h-3.5 mr-1" />
+                        Descartar
+                      </Button>
+                    )}
+
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       disabled={isSyncing || wppScanState.isScanning || Boolean(isImportingThis)}
-                      onClick={() => onDescartarFoto(item)}
-                      className="text-xs py-1 px-2.5 text-cosmic-light hover:text-red-300 hover:bg-red-500/10"
-                      title="Descartar esta foto encontrada no WhatsApp"
-                    >
-                      <X className="w-3.5 h-3.5 mr-1" />
-                      Descartar
-                    </Button>
-                  )}
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isSyncing || wppScanState.isScanning || Boolean(isImportingThis)}
-                    onClick={() => onImportarFotoUnitaria(item)}
-                    className={clsx(
-                      "text-xs py-1 px-3",
-                      isIdentical
-                        ? "opacity-75 hover:opacity-100"
-                        : item.hasCurrentAvatar
-                          ? "hover:border-amber-400 hover:text-amber-400"
-                          : "hover:border-et-green hover:text-et-green"
-                    )}
-                  >
-                    {isImportingThis ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        Salvando foto...
-                      </>
-                    ) : (
-                      <>
-                        <Download className="w-3.5 h-3.5 mr-1" />
-                        {isIdentical
-                          ? 'Reenviar Mesmo Assim'
+                      onClick={() => onImportarFotoUnitaria(item)}
+                      className={clsx(
+                        "text-xs py-1 px-3",
+                        isIdentical
+                          ? "opacity-75 hover:opacity-100"
                           : item.hasCurrentAvatar
-                            ? 'Substituir Foto Atual'
-                            : 'Importar Foto'}
-                      </>
-                    )}
-                  </Button>
+                            ? "hover:border-amber-400 hover:text-amber-400"
+                            : "hover:border-et-green hover:text-et-green"
+                      )}
+                    >
+                      {isImportingThis ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                          Salvando foto...
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3.5 h-3.5 mr-1" />
+                          {isIdentical
+                            ? 'Reenviar Mesmo Assim'
+                            : item.hasCurrentAvatar
+                              ? 'Substituir Foto Atual'
+                              : 'Importar Foto'}
+                        </>
+                      )}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+
+          {/* BARRA DE PAGINAÇÃO INFERIOR */}
+          {renderPaginacao()}
         </div>
       )}
     </div>

@@ -11,6 +11,11 @@ interface TabFotosProps {
     isSyncing: boolean;
     importingPhotoId: string | null;
     isGoogleConnected: boolean;
+    appName?: string;
+    groupName?: string;
+    entityLabel?: string;
+    onCompararHashes?: (itens: ContactPhotoSyncItem[]) => Promise<void>;
+    isComparingHashes?: boolean;
     wppBridgeUrl: string;
     onSaveWppBridgeUrl: (url: string) => void;
     wppProfile: string;

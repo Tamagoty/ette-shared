@@ -5,7 +5,7 @@ import {
   Loader2, X, RefreshCw, CheckCircle2, 
   Settings, Key, Download, Play, AlertTriangle, Edit, Trash2,
   ChevronDown, ChevronUp, Eye, EyeOff,
-  Camera, Users, MessageCircle
+  Camera, Users, MessageCircle, Maximize2, Minimize2
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import toast from 'react-hot-toast';
@@ -367,6 +367,7 @@ export default function GoogleContactsSyncDrawer({
   const [tagEmojis, setTagEmojis] = useState<Record<string, string>>(DEFAULT_TAG_EMOJIS);
 
   // Estados da Gaveta Espaçosa
+  const [isMaximized, setIsMaximized] = useState(false);
   const [abaAtiva, setAbaAtiva] = useState<'create' | 'update' | 'import' | 'photos' | 'family' | 'config' | 'logs'>('update');
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncLogs, setSyncLogs] = useState<string[]>([]);
@@ -396,6 +397,8 @@ export default function GoogleContactsSyncDrawer({
   const [isAutorizandoNovaRodada, setIsAutorizandoNovaRodada] = useState(false);
   const [photoHashMap, setPhotoHashMap] = useState<Record<string, PhotoHashComparison>>({});
   const photoHashCacheRef = useRef<Map<string, PhotoHashComparison>>(new Map());
+  const [comparingIds, setComparingIds] = useState<Set<string>>(new Set());
+  const [isComparingBatch, setIsComparingBatch] = useState(false);
   const [wppScanState, setWppScanState] = useState<WhatsAppScanState>({
     isScanning: false,
     checked: 0,
@@ -2009,11 +2012,9 @@ export default function GoogleContactsSyncDrawer({
     return [...diff.toImportPhotos, ...wppItems];
   }, [diff.toImportPhotos, wppMatches, pessoasDb]);
 
-  // Compara em segundo plano o hash visual das fotos dos tripulantes que já possuem foto no V&V
-  useEffect(() => {
-    if (!isOpen || (!modoApenasWhatsApp && abaAtiva !== 'photos')) return;
-
-    const pendentes = baseImportPhotos.filter(item => {
+  // Compara sob demanda o hash visual das fotos selecionadas ou da página atual
+  const handleCompararHashes = useCallback(async (itensParaComparar: ContactPhotoSyncItem[]) => {
+    const pendentes = itensParaComparar.filter(item => {
       if (!item.hasCurrentAvatar || !item.currentAvatarUrl) return false;
       const cacheKey = `${item.id}|${item.currentAvatarUrl}|${item.photoUrl}`;
       return !photoHashCacheRef.current.has(cacheKey);
@@ -2021,34 +2022,53 @@ export default function GoogleContactsSyncDrawer({
 
     if (pendentes.length === 0) return;
 
-    let cancelled = false;
+    setComparingIds(prev => {
+      const next = new Set(prev);
+      pendentes.forEach(p => next.add(p.id));
+      return next;
+    });
+    setIsComparingBatch(true);
 
-    const processarFila = async () => {
+    try {
       const fila = [...pendentes];
       const CONCURRENCY = 3;
 
       const worker = async () => {
-        while (!cancelled && fila.length > 0) {
+        while (fila.length > 0) {
           const item = fila.shift();
           if (!item || !item.currentAvatarUrl) continue;
 
           const cacheKey = `${item.id}|${item.currentAvatarUrl}|${item.photoUrl}`;
-          if (photoHashCacheRef.current.has(cacheKey)) continue;
+          if (photoHashCacheRef.current.has(cacheKey)) {
+            setComparingIds(prev => {
+              const next = new Set(prev);
+              next.delete(item.id);
+              return next;
+            });
+            continue;
+          }
 
-          const [hashAtual, hashNova] = await Promise.all([
-            calcularDHashPorUrl(item.currentAvatarUrl),
-            calcularDHashPorUrl(item.photoUrl, () =>
-              item.source === 'whatsapp'
-                ? baixarFotoWhatsAppBlob(item.photoUrl, wppBridgeUrl)
-                : baixarFotoGoogleBlob(item.photoUrl, accessToken || '')
-            ),
-          ]);
+          try {
+            const [hashAtual, hashNova] = await Promise.all([
+              calcularDHashPorUrl(item.currentAvatarUrl),
+              calcularDHashPorUrl(item.photoUrl, () =>
+                item.source === 'whatsapp'
+                  ? baixarFotoWhatsAppBlob(item.photoUrl, wppBridgeUrl)
+                  : baixarFotoGoogleBlob(item.photoUrl, accessToken || '')
+              ),
+            ]);
 
-          const comp = compararDHashes(hashAtual, hashNova);
-          photoHashCacheRef.current.set(cacheKey, comp);
-
-          if (!cancelled) {
+            const comp = compararDHashes(hashAtual, hashNova);
+            photoHashCacheRef.current.set(cacheKey, comp);
             setPhotoHashMap(prev => ({ ...prev, [cacheKey]: comp }));
+          } catch (err) {
+            console.warn('[Comparar dHash] Falha ao processar item:', item.pessoa?.nome, err);
+          } finally {
+            setComparingIds(prev => {
+              const next = new Set(prev);
+              next.delete(item.id);
+              return next;
+            });
           }
         }
       };
@@ -2056,14 +2076,10 @@ export default function GoogleContactsSyncDrawer({
       await Promise.all(
         Array.from({ length: Math.min(CONCURRENCY, fila.length) }, () => worker())
       );
-    };
-
-    processarFila();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, modoApenasWhatsApp, abaAtiva, baseImportPhotos, wppBridgeUrl, accessToken]);
+    } finally {
+      setIsComparingBatch(false);
+    }
+  }, [wppBridgeUrl, accessToken]);
 
   // Lista enriquecida com o resultado do diff de hash visual
   const allImportPhotos = useMemo<ContactPhotoSyncItem[]>(() => {
@@ -2073,16 +2089,22 @@ export default function GoogleContactsSyncDrawer({
       }
       const cacheKey = `${item.id}|${item.currentAvatarUrl}|${item.photoUrl}`;
       const comp = photoHashMap[cacheKey] || photoHashCacheRef.current.get(cacheKey);
-      if (!comp) {
+      if (comp) {
+        return {
+          ...item,
+          diffStatus: comp.status,
+          diffSimilarity: comp.similarity,
+        };
+      }
+      if (comparingIds.has(item.id)) {
         return { ...item, diffStatus: 'checking' };
       }
       return {
         ...item,
-        diffStatus: comp.status,
-        diffSimilarity: comp.similarity,
+        diffStatus: 'not_checked',
       };
     });
-  }, [baseImportPhotos, photoHashMap]);
+  }, [baseImportPhotos, photoHashMap, comparingIds]);
 
   const handleChangeWppBatchSize = (size: number) => {
     setWppBatchSize(size);
@@ -3019,6 +3041,11 @@ export default function GoogleContactsSyncDrawer({
     isSyncing,
     importingPhotoId,
     isGoogleConnected: Boolean(accessToken),
+    appName,
+    groupName,
+    entityLabel,
+    onCompararHashes: handleCompararHashes,
+    isComparingHashes: isComparingBatch || comparingIds.size > 0,
     wppBridgeUrl,
     onSaveWppBridgeUrl: handleSaveWppBridgeUrl,
     wppProfile,
@@ -3103,7 +3130,12 @@ export default function GoogleContactsSyncDrawer({
         animate={{ x: 0 }} 
         exit={{ x: '100%' }} 
         transition={{ type: 'spring', damping: 28, stiffness: 180 }} 
-        className="fixed inset-y-0 right-0 z-[80] w-full max-w-[95vw] lg:max-w-6xl bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans"
+        className={clsx(
+          "fixed inset-y-0 right-0 z-[80] bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans transition-all duration-300",
+          isMaximized
+            ? "w-full inset-0 max-w-full"
+            : "w-full max-w-[98vw] 2xl:max-w-[95vw] lg:max-w-[94vw]"
+        )}
       >
         {/* HEADER DA GAVETA */}
         <div className="flex items-center justify-between px-5 py-4 md:px-6 md:py-4 border-b border-cosmic-light/10 bg-surface-dark/95 backdrop-blur-xl shrink-0">
@@ -3131,13 +3163,25 @@ export default function GoogleContactsSyncDrawer({
               </p>
             </div>
           </div>
-          <button 
-            disabled={isSyncing} 
-            onClick={onClose} 
-            className="p-2 rounded-xl text-cosmic-light hover:text-red-400 hover:bg-red-400/10 transition-all disabled:opacity-50"
-          >
-            <X className="w-6 h-6" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsMaximized(prev => !prev)}
+              className="p-2 rounded-xl text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 transition-all cursor-pointer"
+              title={isMaximized ? "Restaurar tamanho padrão" : "Maximizar gaveta"}
+            >
+              {isMaximized ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
+            </button>
+            <button 
+              type="button"
+              disabled={isSyncing} 
+              onClick={onClose} 
+              className="p-2 rounded-xl text-cosmic-light hover:text-red-400 hover:bg-red-400/10 transition-all disabled:opacity-50 cursor-pointer"
+              title="Fechar gaveta"
+            >
+              <X className="w-6 h-6" />
+            </button>
+          </div>
         </div>
 
         {/* CONTAINER DUPLO: CONFIG/AÇÕES (ESQUERDA) VS LISTAS/DETALHES (DIREITA) */}

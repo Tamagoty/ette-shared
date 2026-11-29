@@ -25,7 +25,7 @@ export declare const COMPRESSION_DEFAULTS: {
  * Redimensiona e comprime uma imagem no navegador via HTML Canvas.
  */
 export declare const comprimirImagem: (file: File | Blob, options?: ImageCompressionOptions) => Promise<File>;
-export type PhotoDiffStatus = 'new' | 'checking' | 'identical' | 'different' | 'unknown';
+export type PhotoDiffStatus = 'new' | 'checking' | 'identical' | 'different' | 'unknown' | 'not_checked';
 export interface PhotoHashComparison {
     status: PhotoDiffStatus;
     similarity?: number;

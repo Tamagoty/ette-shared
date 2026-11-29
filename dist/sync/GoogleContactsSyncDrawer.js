@@ -2,7 +2,7 @@ import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-run
 // src/sync/GoogleContactsSyncDrawer.tsx
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Loader2, X, RefreshCw, CheckCircle2, Settings, Key, Download, Play, AlertTriangle, Edit, Trash2, ChevronDown, ChevronUp, Eye, EyeOff, Camera, Users, MessageCircle } from 'lucide-react';
+import { Loader2, X, RefreshCw, CheckCircle2, Settings, Key, Download, Play, AlertTriangle, Edit, Trash2, ChevronDown, ChevronUp, Eye, EyeOff, Camera, Users, MessageCircle, Maximize2, Minimize2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import toast from 'react-hot-toast';
 import { googleContactsService, normalizarNome, limparCheckmark, baixarFotoGoogleBlob, mapearVinculoParaGoogleRelation, mapearGoogleRelationParaTipoVinculo, extrairLogradouroNumeroComplemento } from './services/googleContactsService.js';
@@ -255,6 +255,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
     // Mapeamento dinâmico de emojis das tags
     const [tagEmojis, setTagEmojis] = useState(DEFAULT_TAG_EMOJIS);
     // Estados da Gaveta Espaçosa
+    const [isMaximized, setIsMaximized] = useState(false);
     const [abaAtiva, setAbaAtiva] = useState('update');
     const [isSyncing, setIsSyncing] = useState(false);
     const [syncLogs, setSyncLogs] = useState([]);
@@ -283,6 +284,8 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
     const [isAutorizandoNovaRodada, setIsAutorizandoNovaRodada] = useState(false);
     const [photoHashMap, setPhotoHashMap] = useState({});
     const photoHashCacheRef = useRef(new Map());
+    const [comparingIds, setComparingIds] = useState(new Set());
+    const [isComparingBatch, setIsComparingBatch] = useState(false);
     const [wppScanState, setWppScanState] = useState({
         isScanning: false,
         checked: 0,
@@ -1776,11 +1779,9 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         });
         return [...diff.toImportPhotos, ...wppItems];
     }, [diff.toImportPhotos, wppMatches, pessoasDb]);
-    // Compara em segundo plano o hash visual das fotos dos tripulantes que já possuem foto no V&V
-    useEffect(() => {
-        if (!isOpen || (!modoApenasWhatsApp && abaAtiva !== 'photos'))
-            return;
-        const pendentes = baseImportPhotos.filter(item => {
+    // Compara sob demanda o hash visual das fotos selecionadas ou da página atual
+    const handleCompararHashes = useCallback(async (itensParaComparar) => {
+        const pendentes = itensParaComparar.filter(item => {
             if (!item.hasCurrentAvatar || !item.currentAvatarUrl)
                 return false;
             const cacheKey = `${item.id}|${item.currentAvatarUrl}|${item.photoUrl}`;
@@ -1788,38 +1789,58 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         });
         if (pendentes.length === 0)
             return;
-        let cancelled = false;
-        const processarFila = async () => {
+        setComparingIds(prev => {
+            const next = new Set(prev);
+            pendentes.forEach(p => next.add(p.id));
+            return next;
+        });
+        setIsComparingBatch(true);
+        try {
             const fila = [...pendentes];
             const CONCURRENCY = 3;
             const worker = async () => {
-                while (!cancelled && fila.length > 0) {
+                while (fila.length > 0) {
                     const item = fila.shift();
                     if (!item || !item.currentAvatarUrl)
                         continue;
                     const cacheKey = `${item.id}|${item.currentAvatarUrl}|${item.photoUrl}`;
-                    if (photoHashCacheRef.current.has(cacheKey))
+                    if (photoHashCacheRef.current.has(cacheKey)) {
+                        setComparingIds(prev => {
+                            const next = new Set(prev);
+                            next.delete(item.id);
+                            return next;
+                        });
                         continue;
-                    const [hashAtual, hashNova] = await Promise.all([
-                        calcularDHashPorUrl(item.currentAvatarUrl),
-                        calcularDHashPorUrl(item.photoUrl, () => item.source === 'whatsapp'
-                            ? baixarFotoWhatsAppBlob(item.photoUrl, wppBridgeUrl)
-                            : baixarFotoGoogleBlob(item.photoUrl, accessToken || '')),
-                    ]);
-                    const comp = compararDHashes(hashAtual, hashNova);
-                    photoHashCacheRef.current.set(cacheKey, comp);
-                    if (!cancelled) {
+                    }
+                    try {
+                        const [hashAtual, hashNova] = await Promise.all([
+                            calcularDHashPorUrl(item.currentAvatarUrl),
+                            calcularDHashPorUrl(item.photoUrl, () => item.source === 'whatsapp'
+                                ? baixarFotoWhatsAppBlob(item.photoUrl, wppBridgeUrl)
+                                : baixarFotoGoogleBlob(item.photoUrl, accessToken || '')),
+                        ]);
+                        const comp = compararDHashes(hashAtual, hashNova);
+                        photoHashCacheRef.current.set(cacheKey, comp);
                         setPhotoHashMap(prev => ({ ...prev, [cacheKey]: comp }));
+                    }
+                    catch (err) {
+                        console.warn('[Comparar dHash] Falha ao processar item:', item.pessoa?.nome, err);
+                    }
+                    finally {
+                        setComparingIds(prev => {
+                            const next = new Set(prev);
+                            next.delete(item.id);
+                            return next;
+                        });
                     }
                 }
             };
             await Promise.all(Array.from({ length: Math.min(CONCURRENCY, fila.length) }, () => worker()));
-        };
-        processarFila();
-        return () => {
-            cancelled = true;
-        };
-    }, [isOpen, modoApenasWhatsApp, abaAtiva, baseImportPhotos, wppBridgeUrl, accessToken]);
+        }
+        finally {
+            setIsComparingBatch(false);
+        }
+    }, [wppBridgeUrl, accessToken]);
     // Lista enriquecida com o resultado do diff de hash visual
     const allImportPhotos = useMemo(() => {
         return baseImportPhotos.map(item => {
@@ -1828,16 +1849,22 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             }
             const cacheKey = `${item.id}|${item.currentAvatarUrl}|${item.photoUrl}`;
             const comp = photoHashMap[cacheKey] || photoHashCacheRef.current.get(cacheKey);
-            if (!comp) {
+            if (comp) {
+                return {
+                    ...item,
+                    diffStatus: comp.status,
+                    diffSimilarity: comp.similarity,
+                };
+            }
+            if (comparingIds.has(item.id)) {
                 return { ...item, diffStatus: 'checking' };
             }
             return {
                 ...item,
-                diffStatus: comp.status,
-                diffSimilarity: comp.similarity,
+                diffStatus: 'not_checked',
             };
         });
-    }, [baseImportPhotos, photoHashMap]);
+    }, [baseImportPhotos, photoHashMap, comparingIds]);
     const handleChangeWppBatchSize = (size) => {
         setWppBatchSize(size);
         salvarPreferenciasWpp({ batchSize: size, ritmo: wppRitmo, profile: wppProfile });
@@ -2708,6 +2735,11 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         isSyncing,
         importingPhotoId,
         isGoogleConnected: Boolean(accessToken),
+        appName,
+        groupName,
+        entityLabel,
+        onCompararHashes: handleCompararHashes,
+        isComparingHashes: isComparingBatch || comparingIds.size > 0,
         wppBridgeUrl,
         onSaveWppBridgeUrl: handleSaveWppBridgeUrl,
         wppProfile,
@@ -2745,11 +2777,13 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         onExportarFotosGoogle: handleExportarFotosGoogle,
     };
     const renderLogsPanel = () => (_jsx("div", { className: "space-y-4", children: syncLogs.length === 0 ? (_jsx("div", { className: "text-center py-16 border border-dashed border-cosmic-light/10 rounded-3xl text-cosmic-light text-sm bg-cosmic-void/10", children: "O painel de monitoramento aguarda comandos. Inicie uma a\u00E7\u00E3o para ver a telemetria." })) : (_jsxs("div", { className: "bg-black/90 border border-cosmic-light/20 rounded-3xl p-6 space-y-4 font-mono shadow-inner shadow-black", children: [_jsxs("div", { className: "flex justify-between items-center text-xs shrink-0 text-cosmic-light border-b border-cosmic-light/10 pb-3", children: [_jsxs("span", { className: "flex items-center gap-2", children: [isSyncing ? _jsx(Loader2, { className: "w-4 h-4 text-blue-400 animate-spin" }) : _jsx(CheckCircle2, { className: "w-4 h-4 text-et-green" }), isSyncing ? "Transmissão ativa..." : "Transmissão finalizada."] }), _jsxs("span", { className: "font-bold text-green-400", children: [syncProgress.current, " / ", syncProgress.total, " Opera\u00E7\u00F5es"] })] }), _jsx("div", { className: "w-full bg-surface-dark rounded-full h-2 overflow-hidden border border-cosmic-light/5 shrink-0", children: _jsx("div", { className: "bg-gradient-to-r from-blue-500 via-yellow-500 to-et-green h-full transition-all duration-300 shadow-[0_0_12px_rgba(59,170,81,0.4)]", style: { width: `${syncProgress.total > 0 ? (syncProgress.current / syncProgress.total) * 100 : 0}%` } }) }), _jsx("div", { className: "h-80 overflow-y-auto text-[11px] text-green-400 space-y-1.5 scrollbar-thin scrollbar-thumb-cosmic-light/10 pr-2", children: syncLogs.map((log, index) => (_jsx("div", { className: "leading-relaxed whitespace-pre-wrap break-all", children: log }, index))) })] })) }));
-    return (_jsxs(_Fragment, { children: [_jsx("div", { onClick: !isSyncing ? onClose : undefined, className: "fixed inset-0 z-[70] bg-cosmic-void/85 backdrop-blur-md" }), _jsxs(motion.div, { initial: { x: '100%' }, animate: { x: 0 }, exit: { x: '100%' }, transition: { type: 'spring', damping: 28, stiffness: 180 }, className: "fixed inset-y-0 right-0 z-[80] w-full max-w-[95vw] lg:max-w-6xl bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans", children: [_jsxs("div", { className: "flex items-center justify-between px-5 py-4 md:px-6 md:py-4 border-b border-cosmic-light/10 bg-surface-dark/95 backdrop-blur-xl shrink-0", children: [_jsxs("div", { className: "flex items-center gap-3 md:gap-4", children: [_jsx("div", { className: clsx("w-10 h-10 rounded-2xl border flex items-center justify-center", !accessToken && modoApenasWhatsApp
+    return (_jsxs(_Fragment, { children: [_jsx("div", { onClick: !isSyncing ? onClose : undefined, className: "fixed inset-0 z-[70] bg-cosmic-void/85 backdrop-blur-md" }), _jsxs(motion.div, { initial: { x: '100%' }, animate: { x: 0 }, exit: { x: '100%' }, transition: { type: 'spring', damping: 28, stiffness: 180 }, className: clsx("fixed inset-y-0 right-0 z-[80] bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans transition-all duration-300", isMaximized
+                    ? "w-full inset-0 max-w-full"
+                    : "w-full max-w-[98vw] 2xl:max-w-[95vw] lg:max-w-[94vw]"), children: [_jsxs("div", { className: "flex items-center justify-between px-5 py-4 md:px-6 md:py-4 border-b border-cosmic-light/10 bg-surface-dark/95 backdrop-blur-xl shrink-0", children: [_jsxs("div", { className: "flex items-center gap-3 md:gap-4", children: [_jsx("div", { className: clsx("w-10 h-10 rounded-2xl border flex items-center justify-center", !accessToken && modoApenasWhatsApp
                                             ? "bg-emerald-500/10 border-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.15)]"
                                             : "bg-blue-500/10 border-blue-500/30 shadow-[0_0_15px_rgba(59,130,246,0.15)]"), children: !accessToken && modoApenasWhatsApp ? (_jsx(MessageCircle, { className: clsx("w-5 h-5 text-emerald-400", (isLoadingPessoasWpp || wppScanState.isScanning) && "animate-pulse") })) : (_jsx(RefreshCw, { className: clsx("w-5 h-5 text-blue-400", (isConnecting || isLoadingData) && "animate-spin") })) }), _jsxs("div", { children: [_jsx("h2", { className: "text-lg md:text-xl font-heading font-bold text-surface-light tracking-tight", children: !accessToken && modoApenasWhatsApp ? 'Central de Fotos — WhatsApp' : 'Sincronização Cósmica' }), _jsx("p", { className: "text-xs text-cosmic-light", children: !accessToken && modoApenasWhatsApp
                                                     ? 'Busca moderada de fotos de perfil via WhatsApp Web (sem login Google)'
-                                                    : 'Central de espelhamento e manutenção de contatos com o Google API' })] })] }), _jsx("button", { disabled: isSyncing, onClick: onClose, className: "p-2 rounded-xl text-cosmic-light hover:text-red-400 hover:bg-red-400/10 transition-all disabled:opacity-50", children: _jsx(X, { className: "w-6 h-6" }) })] }), !isConfiguringClient && accessToken && (_jsxs("div", { className: "flex-1 flex flex-col md:flex-row overflow-hidden min-h-0", children: [_jsxs("div", { className: "w-full md:w-80 bg-cosmic-void/45 border-r border-cosmic-light/10 p-6 flex flex-col justify-between shrink-0 overflow-y-auto space-y-6", children: [_jsxs("div", { className: "space-y-6", children: [_jsxs("div", { className: "bg-blue-500/10 border border-blue-500/25 rounded-2xl p-4 flex items-center gap-3", children: [_jsx("div", { className: "w-2.5 h-2.5 bg-blue-500 rounded-full animate-pulse" }), _jsxs("div", { className: "text-xs", children: [_jsx("p", { className: "font-bold text-surface-light", children: "Conectado ao Google" }), _jsxs("p", { className: "text-cosmic-light mt-0.5 truncate max-w-[200px]", children: [googleContacts.length, " contatos encontrados"] })] })] }), _jsxs("div", { className: "space-y-3", children: [_jsxs(Button, { variant: "primary", onClick: handleSyncToGoogle, disabled: isSyncing || (selecionadosCreate.size === 0 && selecionadosUpdate.size === 0 && diff.toUploadPhoto.length === 0), className: "w-full py-3.5 shadow-neon-blue font-bold flex items-center justify-center gap-2 text-sm rounded-xl", children: [_jsx(Play, { className: "w-4 h-4 fill-current" }), " Enviar para o Google (", selecionadosCreate.size + selecionadosUpdate.size, ")"] }), _jsxs(Button, { variant: "secondary", onClick: handleImportToVV, disabled: isSyncing || selecionadosImport.size === 0, className: "w-full py-3.5 bg-et-green/10 text-et-green border-et-green/20 hover:bg-et-green/20 font-bold flex items-center justify-center gap-2 text-sm rounded-xl", children: [_jsx(Download, { className: "w-4 h-4" }), " Importar para Nave (", selecionadosImport.size, ")"] }), _jsxs("button", { onClick: () => carregarDados(accessToken), disabled: isSyncing, className: "w-full py-2 border border-cosmic-light/10 text-cosmic-light hover:text-surface-light text-xs font-bold rounded-xl flex items-center justify-center gap-2 bg-surface-dark/50 hover:bg-surface-dark/80 transition-colors disabled:opacity-50", children: [_jsx(RefreshCw, { className: "w-3.5 h-3.5" }), " Atualizar Leitura"] })] }), _jsxs("div", { className: "space-y-4 pt-4 border-t border-cosmic-light/10", children: [_jsx("h4", { className: "text-xs font-bold text-surface-light tracking-wider uppercase opacity-85", children: "Filtros & Op\u00E7\u00F5es" }), _jsxs("div", { className: "space-y-3.5", children: [_jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setUsarIconesStatus(!usarIconesStatus), children: [_jsx("input", { type: "checkbox", checked: usarIconesStatus, onChange: (e) => setUsarIconesStatus(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Injetar \u00EDcones de Status (\u2705 / \u274C)" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setAplicarEmojis(!aplicarEmojis), children: [_jsx("input", { type: "checkbox", checked: aplicarEmojis, onChange: (e) => setAplicarEmojis(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Injetar emojis das Etiquetas" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setForcarFoto(!forcarFoto), children: [_jsx("input", { type: "checkbox", checked: forcarFoto, onChange: (e) => setForcarFoto(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Sobrescrever fotos existentes" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setRemoverOrfaosGoogle(!removerOrfaosGoogle), children: [_jsx("input", { type: "checkbox", checked: removerOrfaosGoogle, onChange: (e) => setRemoverOrfaosGoogle(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none text-red-400", children: "Excluir \u00F3rf\u00E3os do Google" })] })] })] }), _jsxs("div", { className: "space-y-4 pt-4 border-t border-cosmic-light/10", children: [_jsx("h4", { className: "text-xs font-bold text-surface-light tracking-wider uppercase opacity-85", children: "Emojis por Etiqueta (Tags)" }), _jsx("p", { className: "text-[10px] text-cosmic-light leading-relaxed", children: "Associe emojis \u00E0s tags. Eles ser\u00E3o injetados nos nomes dos contatos sincronizados no Google." }), _jsx("div", { className: "space-y-2 max-h-48 overflow-y-auto border border-cosmic-light/10 rounded-2xl p-3 bg-cosmic-void/25 scrollbar-thin scrollbar-thumb-cosmic-light/10", children: todasTags.length === 0 ? (_jsx("p", { className: "text-[10px] text-cosmic-light/50 italic text-center", children: "Nenhuma tag cadastrada." })) : (todasTags.map(tag => (_jsxs("div", { className: "flex justify-between items-center gap-2 py-0.5", children: [_jsx("span", { className: "px-2 py-0.5 rounded text-[10px] font-bold text-surface-dark truncate max-w-[120px]", style: { backgroundColor: tag.cor || '#3BAA51' }, title: tag.nome, children: tag.nome }), _jsx("input", { type: "text", maxLength: 4, value: tagEmojis[tag.nome] || '', onChange: (e) => salvarEmojiTag(tag.nome, e.target.value), placeholder: "vazio", className: "w-12 bg-cosmic-void border border-cosmic-light/30 rounded-lg py-0.5 text-[10px] text-center text-surface-light focus:outline-none focus:border-blue-500 font-bold" })] }, tag.id)))) })] })] }), _jsx("div", { className: "pt-4 border-t border-cosmic-light/10 shrink-0", children: _jsxs("button", { onClick: () => setIsConfiguringClient(true), className: "text-xs text-cosmic-light hover:text-surface-light flex items-center gap-1.5 underline", children: [_jsx(Settings, { className: "w-4 h-4" }), " Alterar Client ID da API"] }) })] }), _jsxs("div", { className: "flex-1 flex flex-col overflow-hidden min-h-0 bg-surface-dark/20", children: [_jsxs("div", { className: "flex bg-cosmic-void/80 border-b border-cosmic-light/10 px-6 py-3 gap-2 shrink-0", children: [_jsxs("button", { onClick: () => setAbaAtiva('update'), className: clsx("px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2", abaAtiva === 'update'
+                                                    : 'Central de espelhamento e manutenção de contatos com o Google API' })] })] }), _jsxs("div", { className: "flex items-center gap-1.5", children: [_jsx("button", { type: "button", onClick: () => setIsMaximized(prev => !prev), className: "p-2 rounded-xl text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 transition-all cursor-pointer", title: isMaximized ? "Restaurar tamanho padrão" : "Maximizar gaveta", children: isMaximized ? _jsx(Minimize2, { className: "w-5 h-5" }) : _jsx(Maximize2, { className: "w-5 h-5" }) }), _jsx("button", { type: "button", disabled: isSyncing, onClick: onClose, className: "p-2 rounded-xl text-cosmic-light hover:text-red-400 hover:bg-red-400/10 transition-all disabled:opacity-50 cursor-pointer", title: "Fechar gaveta", children: _jsx(X, { className: "w-6 h-6" }) })] })] }), !isConfiguringClient && accessToken && (_jsxs("div", { className: "flex-1 flex flex-col md:flex-row overflow-hidden min-h-0", children: [_jsxs("div", { className: "w-full md:w-80 bg-cosmic-void/45 border-r border-cosmic-light/10 p-6 flex flex-col justify-between shrink-0 overflow-y-auto space-y-6", children: [_jsxs("div", { className: "space-y-6", children: [_jsxs("div", { className: "bg-blue-500/10 border border-blue-500/25 rounded-2xl p-4 flex items-center gap-3", children: [_jsx("div", { className: "w-2.5 h-2.5 bg-blue-500 rounded-full animate-pulse" }), _jsxs("div", { className: "text-xs", children: [_jsx("p", { className: "font-bold text-surface-light", children: "Conectado ao Google" }), _jsxs("p", { className: "text-cosmic-light mt-0.5 truncate max-w-[200px]", children: [googleContacts.length, " contatos encontrados"] })] })] }), _jsxs("div", { className: "space-y-3", children: [_jsxs(Button, { variant: "primary", onClick: handleSyncToGoogle, disabled: isSyncing || (selecionadosCreate.size === 0 && selecionadosUpdate.size === 0 && diff.toUploadPhoto.length === 0), className: "w-full py-3.5 shadow-neon-blue font-bold flex items-center justify-center gap-2 text-sm rounded-xl", children: [_jsx(Play, { className: "w-4 h-4 fill-current" }), " Enviar para o Google (", selecionadosCreate.size + selecionadosUpdate.size, ")"] }), _jsxs(Button, { variant: "secondary", onClick: handleImportToVV, disabled: isSyncing || selecionadosImport.size === 0, className: "w-full py-3.5 bg-et-green/10 text-et-green border-et-green/20 hover:bg-et-green/20 font-bold flex items-center justify-center gap-2 text-sm rounded-xl", children: [_jsx(Download, { className: "w-4 h-4" }), " Importar para Nave (", selecionadosImport.size, ")"] }), _jsxs("button", { onClick: () => carregarDados(accessToken), disabled: isSyncing, className: "w-full py-2 border border-cosmic-light/10 text-cosmic-light hover:text-surface-light text-xs font-bold rounded-xl flex items-center justify-center gap-2 bg-surface-dark/50 hover:bg-surface-dark/80 transition-colors disabled:opacity-50", children: [_jsx(RefreshCw, { className: "w-3.5 h-3.5" }), " Atualizar Leitura"] })] }), _jsxs("div", { className: "space-y-4 pt-4 border-t border-cosmic-light/10", children: [_jsx("h4", { className: "text-xs font-bold text-surface-light tracking-wider uppercase opacity-85", children: "Filtros & Op\u00E7\u00F5es" }), _jsxs("div", { className: "space-y-3.5", children: [_jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setUsarIconesStatus(!usarIconesStatus), children: [_jsx("input", { type: "checkbox", checked: usarIconesStatus, onChange: (e) => setUsarIconesStatus(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Injetar \u00EDcones de Status (\u2705 / \u274C)" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setAplicarEmojis(!aplicarEmojis), children: [_jsx("input", { type: "checkbox", checked: aplicarEmojis, onChange: (e) => setAplicarEmojis(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Injetar emojis das Etiquetas" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setForcarFoto(!forcarFoto), children: [_jsx("input", { type: "checkbox", checked: forcarFoto, onChange: (e) => setForcarFoto(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Sobrescrever fotos existentes" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setRemoverOrfaosGoogle(!removerOrfaosGoogle), children: [_jsx("input", { type: "checkbox", checked: removerOrfaosGoogle, onChange: (e) => setRemoverOrfaosGoogle(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none text-red-400", children: "Excluir \u00F3rf\u00E3os do Google" })] })] })] }), _jsxs("div", { className: "space-y-4 pt-4 border-t border-cosmic-light/10", children: [_jsx("h4", { className: "text-xs font-bold text-surface-light tracking-wider uppercase opacity-85", children: "Emojis por Etiqueta (Tags)" }), _jsx("p", { className: "text-[10px] text-cosmic-light leading-relaxed", children: "Associe emojis \u00E0s tags. Eles ser\u00E3o injetados nos nomes dos contatos sincronizados no Google." }), _jsx("div", { className: "space-y-2 max-h-48 overflow-y-auto border border-cosmic-light/10 rounded-2xl p-3 bg-cosmic-void/25 scrollbar-thin scrollbar-thumb-cosmic-light/10", children: todasTags.length === 0 ? (_jsx("p", { className: "text-[10px] text-cosmic-light/50 italic text-center", children: "Nenhuma tag cadastrada." })) : (todasTags.map(tag => (_jsxs("div", { className: "flex justify-between items-center gap-2 py-0.5", children: [_jsx("span", { className: "px-2 py-0.5 rounded text-[10px] font-bold text-surface-dark truncate max-w-[120px]", style: { backgroundColor: tag.cor || '#3BAA51' }, title: tag.nome, children: tag.nome }), _jsx("input", { type: "text", maxLength: 4, value: tagEmojis[tag.nome] || '', onChange: (e) => salvarEmojiTag(tag.nome, e.target.value), placeholder: "vazio", className: "w-12 bg-cosmic-void border border-cosmic-light/30 rounded-lg py-0.5 text-[10px] text-center text-surface-light focus:outline-none focus:border-blue-500 font-bold" })] }, tag.id)))) })] })] }), _jsx("div", { className: "pt-4 border-t border-cosmic-light/10 shrink-0", children: _jsxs("button", { onClick: () => setIsConfiguringClient(true), className: "text-xs text-cosmic-light hover:text-surface-light flex items-center gap-1.5 underline", children: [_jsx(Settings, { className: "w-4 h-4" }), " Alterar Client ID da API"] }) })] }), _jsxs("div", { className: "flex-1 flex flex-col overflow-hidden min-h-0 bg-surface-dark/20", children: [_jsxs("div", { className: "flex bg-cosmic-void/80 border-b border-cosmic-light/10 px-6 py-3 gap-2 shrink-0", children: [_jsxs("button", { onClick: () => setAbaAtiva('update'), className: clsx("px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2", abaAtiva === 'update'
                                                     ? "bg-yellow-500/15 border border-yellow-500/25 text-yellow-300"
                                                     : "text-cosmic-light hover:bg-cosmic-void/60"), children: ["Divergentes (", diff.toUpdateGoogle.length, ")"] }), _jsxs("button", { onClick: () => setAbaAtiva('create'), className: clsx("px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2", abaAtiva === 'create'
                                                     ? "bg-blue-500/15 border border-blue-500/25 text-blue-300"
