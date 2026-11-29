@@ -170,9 +170,16 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         }
         try {
             if (oldAvatarPath) {
-                const cleanOld = oldAvatarPath.startsWith('http')
-                    ? oldAvatarPath.substring(oldAvatarPath.indexOf(`/${storageBucket}/`) + `/${storageBucket}/`.length).split('?')[0]
-                    : oldAvatarPath;
+                let cleanOld = oldAvatarPath;
+                if (oldAvatarPath.startsWith('http')) {
+                    for (const marker of [`/${storageBucket}/`, '/avatares/', '/avatars/']) {
+                        const idx = oldAvatarPath.indexOf(marker);
+                        if (idx !== -1) {
+                            cleanOld = oldAvatarPath.substring(idx + marker.length).split('?')[0];
+                            break;
+                        }
+                    }
+                }
                 if (cleanOld && !cleanOld.startsWith('http')) {
                     try {
                         await supabase.storage.from(storageBucket).remove([cleanOld]);
@@ -183,7 +190,9 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                 }
             }
             const fileExt = blob.type.includes('png') ? 'png' : 'jpg';
-            const fileName = `${tabelaPessoas}/avatar_${pessoaId}_${Date.now()}.${fileExt}`;
+            const pasta = tabelaPessoas === 'customers' ? 'clientes' : tabelaPessoas;
+            const prefixo = tabelaPessoas === 'customers' ? 'cliente' : 'avatar';
+            const fileName = `${pasta}/${prefixo}_${pessoaId}_${Date.now()}.${fileExt}`;
             const { data: uploadData, error: uploadError } = await supabase.storage
                 .from(storageBucket)
                 .upload(fileName, blob, {
@@ -191,19 +200,28 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                 upsert: true,
             });
             if (uploadError || !uploadData) {
+                console.error('[Upload Avatar] Erro no storage:', uploadError);
                 return { path: null, error: uploadError || new Error('Falha no upload do avatar') };
             }
-            const campoAvatar = tabelaPessoas === 'customers' ? 'caminho_avatar' : 'avatar_path';
+            const updatePayload = {};
+            if (tabelaPessoas === 'customers') {
+                updatePayload.caminho_avatar = uploadData.path;
+            }
+            else {
+                updatePayload.avatar_path = uploadData.path;
+                updatePayload.atualizado_em = new Date().toISOString();
+            }
             const { error: dbError } = await supabase
                 .from(tabelaPessoas)
-                .update({
-                [campoAvatar]: uploadData.path,
-                atualizado_em: new Date().toISOString(),
-            })
+                .update(updatePayload)
                 .eq('id', pessoaId);
+            if (dbError) {
+                console.error('[Upload Avatar] Erro no update do banco:', dbError);
+            }
             return { path: uploadData.path, error: dbError };
         }
         catch (err) {
+            console.error('[Upload Avatar] Exceção:', err);
             return { path: null, error: err };
         }
     }, [atualizarFotoPerfil, storageBucket, supabase, tabelaPessoas]);
@@ -2218,7 +2236,8 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         if (item.source === 'google' && !accessToken)
             return;
         setImportingPhotoId(item.id);
-        const toastId = toast.loading(`Baixando foto de ${item.pessoa.nome}...`);
+        const nomeContato = item.pessoa.nome || item.pessoa.full_name || 'Contato';
+        const toastId = toast.loading(`Baixando foto de ${nomeContato}...`);
         try {
             const blob = await baixarEComprimirFoto(item);
             if (!blob) {
