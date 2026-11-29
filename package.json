@@ -1,6 +1,6 @@
 {
   "name": "@ette/shared",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Biblioteca compartilhada de UI e utilitários do ecossistema Ettê",
   "type": "module",
   "main": "./dist/index.js",
@@ -30,21 +30,20 @@
     "build": "tsc",
     "build:watch": "tsc --watch"
   },
+  "dependencies": {
+    "clsx": "^2.1.1"
+  },
   "peerDependencies": {
-    "clsx": "^2.1.1",
     "framer-motion": ">=11.0.0",
     "lucide-react": ">=0.400.0",
     "react": ">=18.0.0",
-    "react-dom": ">=18.0.0",
-    "tailwind-merge": ">=2.0.0"
+    "react-dom": ">=18.0.0"
   },
   "peerDependenciesMeta": {
     "framer-motion": { "optional": true },
     "lucide-react": { "optional": true },
     "react": { "optional": true },
-    "react-dom": { "optional": true },
-    "clsx": { "optional": true },
-    "tailwind-merge": { "optional": true }
+    "react-dom": { "optional": true }
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

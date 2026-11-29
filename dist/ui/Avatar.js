@@ -1,7 +1,7 @@
 import { jsx as _jsx } from "react/jsx-runtime";
 // src/ui/Avatar.tsx
 import { useState, useEffect } from 'react';
-import { twMerge } from 'tailwind-merge';
+import { clsx } from 'clsx';
 export const Avatar = ({ src, url, fallback = 'Avatar', name, size = 'md', className, glow = false, }) => {
     const imageSrc = src || url;
     const [hasError, setHasError] = useState(false);
@@ -30,7 +30,7 @@ export const Avatar = ({ src, url, fallback = 'Avatar', name, size = 'md', class
     const glowStyle = glow
         ? 'shadow-[var(--shadow-neon-brand,0_0_15px_rgba(59,170,81,0.3))]'
         : '';
-    return (_jsx("div", { className: twMerge(baseStyles, sizes[size].box, sizes[size].text, glowStyle, className), title: name || fallback, children: showImage ? (_jsx("img", { src: imageSrc || undefined, alt: name || fallback, loading: "lazy", decoding: "async", className: "w-full h-full object-cover", onError: () => setHasError(true) })) : (_jsx("div", { className: "w-full h-full flex items-center justify-center bg-gradient-to-br from-[var(--color-surface-dark,#071A2B)] to-[var(--color-cosmic-void,#040F1A)] text-[var(--color-brand-primary,#3BAA51)]", children: initials })) }));
+    return (_jsx("div", { className: clsx(baseStyles, sizes[size].box, sizes[size].text, glowStyle, className), title: name || fallback, children: showImage ? (_jsx("img", { src: imageSrc || undefined, alt: name || fallback, loading: "lazy", decoding: "async", className: "w-full h-full object-cover", onError: () => setHasError(true) })) : (_jsx("div", { className: "w-full h-full flex items-center justify-center bg-gradient-to-br from-[var(--color-surface-dark,#071A2B)] to-[var(--color-cosmic-void,#040F1A)] text-[var(--color-brand-primary,#3BAA51)]", children: initials })) }));
 };
 export default Avatar;
 //# sourceMappingURL=Avatar.js.map

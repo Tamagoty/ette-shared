@@ -1,6 +1,6 @@
 // src/ui/Avatar.tsx
 import React, { useState, useEffect } from 'react';
-import { twMerge } from 'tailwind-merge';
+import { clsx } from 'clsx';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
@@ -58,7 +58,7 @@ export const Avatar: React.FC<AvatarProps> = ({
 
   return (
     <div
-      className={twMerge(
+      className={clsx(
         baseStyles,
         sizes[size].box,
         sizes[size].text,

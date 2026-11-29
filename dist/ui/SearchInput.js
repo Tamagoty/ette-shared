@@ -3,10 +3,10 @@ import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { forwardRef } from 'react';
 import { Search, X, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { twMerge } from 'tailwind-merge';
+import { clsx } from 'clsx';
 export const SearchInput = forwardRef(({ value, onChange, isLoading, loading, placeholder = 'Buscar...', selectOnFocus = true, className, onFocus, ...props }, ref) => {
     const isSearching = Boolean(isLoading || loading);
-    return (_jsxs("div", { className: twMerge('relative w-full group', className), children: [_jsx("div", { className: "absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none", children: isSearching ? (_jsx(Loader2, { className: "w-5 h-5 text-[var(--color-brand-primary,#3BAA51)] animate-spin" })) : (_jsx(Search, { className: "w-5 h-5 text-[var(--color-cosmic-light,#8EAEBD)]/60 group-focus-within:text-[var(--color-brand-primary,#3BAA51)] transition-colors" })) }), _jsx("input", { ref: ref, type: "text", value: value, onChange: (e) => onChange(e.target.value), onFocus: (e) => {
+    return (_jsxs("div", { className: clsx('relative w-full group', className), children: [_jsx("div", { className: "absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none", children: isSearching ? (_jsx(Loader2, { className: "w-5 h-5 text-[var(--color-brand-primary,#3BAA51)] animate-spin" })) : (_jsx(Search, { className: "w-5 h-5 text-[var(--color-cosmic-light,#8EAEBD)]/60 group-focus-within:text-[var(--color-brand-primary,#3BAA51)] transition-colors" })) }), _jsx("input", { ref: ref, type: "text", value: value, onChange: (e) => onChange(e.target.value), onFocus: (e) => {
                     if (selectOnFocus)
                         e.target.select();
                     onFocus?.(e);

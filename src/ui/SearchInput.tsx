@@ -2,7 +2,7 @@
 import React, { forwardRef } from 'react';
 import { Search, X, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { twMerge } from 'tailwind-merge';
+import { clsx } from 'clsx';
 
 export interface SearchInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
@@ -31,7 +31,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     const isSearching = Boolean(isLoading || loading);
 
     return (
-      <div className={twMerge('relative w-full group', className)}>
+      <div className={clsx('relative w-full group', className)}>
         {/* Ícone da Esquerda (Busca ou Loading) */}
         <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
           {isSearching ? (

@@ -2,7 +2,7 @@
 import React, { forwardRef } from 'react';
 import { motion, type HTMLMotionProps } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { twMerge } from 'tailwind-merge';
+import { clsx } from 'clsx';
 
 export type ButtonVariant = 'primary' | 'brand' | 'secondary' | 'outline' | 'danger' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -66,12 +66,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         whileHover={isDisabled ? undefined : { scale: 1.02 }}
         whileTap={isDisabled ? undefined : { scale: 0.97 }}
         disabled={isDisabled}
-        className={twMerge(
+        className={clsx(
           baseStyles,
           variants[variant],
           sizes[size],
-          fullWidth ? 'w-full' : '',
-          isDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : '',
+          fullWidth && 'w-full',
+          isDisabled && 'opacity-50 cursor-not-allowed pointer-events-none',
           className
         )}
         {...props}

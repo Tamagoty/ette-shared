@@ -3,7 +3,7 @@ import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { forwardRef } from 'react';
 import { motion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { twMerge } from 'tailwind-merge';
+import { clsx } from 'clsx';
 export const Button = forwardRef(({ children, variant = 'primary', size = 'md', isLoading = false, icon, iconPosition = 'left', fullWidth = false, disabled = false, className, ...props }, ref) => {
     const baseStyles = 'inline-flex items-center justify-center gap-2 font-bold rounded-xl transition-all whitespace-nowrap outline-none cursor-pointer select-none';
     // Variantes semânticas que respeitam as variáveis cósmicas e brand de cada app
@@ -21,7 +21,7 @@ export const Button = forwardRef(({ children, variant = 'primary', size = 'md', 
         lg: 'px-7 py-3 text-base',
     };
     const isDisabled = disabled || isLoading;
-    return (_jsxs(motion.button, { ref: ref, whileHover: isDisabled ? undefined : { scale: 1.02 }, whileTap: isDisabled ? undefined : { scale: 0.97 }, disabled: isDisabled, className: twMerge(baseStyles, variants[variant], sizes[size], fullWidth ? 'w-full' : '', isDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : '', className), ...props, children: [isLoading ? (_jsx(Loader2, { className: "w-4 h-4 animate-spin shrink-0" })) : (icon && iconPosition === 'left' && _jsx("span", { className: "shrink-0", children: icon })), children, !isLoading && icon && iconPosition === 'right' && (_jsx("span", { className: "shrink-0", children: icon }))] }));
+    return (_jsxs(motion.button, { ref: ref, whileHover: isDisabled ? undefined : { scale: 1.02 }, whileTap: isDisabled ? undefined : { scale: 0.97 }, disabled: isDisabled, className: clsx(baseStyles, variants[variant], sizes[size], fullWidth && 'w-full', isDisabled && 'opacity-50 cursor-not-allowed pointer-events-none', className), ...props, children: [isLoading ? (_jsx(Loader2, { className: "w-4 h-4 animate-spin shrink-0" })) : (icon && iconPosition === 'left' && _jsx("span", { className: "shrink-0", children: icon })), children, !isLoading && icon && iconPosition === 'right' && (_jsx("span", { className: "shrink-0", children: icon }))] }));
 });
 Button.displayName = 'Button';
 export default Button;
