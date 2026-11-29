@@ -3,3 +3,4 @@ export * from './formatters.js';
 export * from './validators.js';
 export * from './dateUtils.js';
 export * from './imageUtils.js';
+export * from './relacionamentosUtils.js';

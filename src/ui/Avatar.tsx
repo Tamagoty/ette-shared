@@ -12,6 +12,7 @@ export interface AvatarProps {
   size?: AvatarSize;
   className?: string;
   glow?: boolean;
+  variant?: string;
 }
 
 export const Avatar: React.FC<AvatarProps> = ({

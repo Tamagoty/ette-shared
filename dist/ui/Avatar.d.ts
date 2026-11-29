@@ -8,6 +8,7 @@ export interface AvatarProps {
     size?: AvatarSize;
     className?: string;
     glow?: boolean;
+    variant?: string;
 }
 export declare const Avatar: React.FC<AvatarProps>;
 export default Avatar;

@@ -1,6 +1,6 @@
 {
   "name": "@ette/shared",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Biblioteca compartilhada de UI e utilitários do ecossistema Ettê",
   "type": "module",
   "main": "./dist/index.js",
@@ -24,6 +24,11 @@
       "types": "./dist/ui/index.d.ts",
       "import": "./dist/ui/index.js",
       "default": "./dist/ui/index.js"
+    },
+    "./sync": {
+      "types": "./dist/sync/index.d.ts",
+      "import": "./dist/sync/index.js",
+      "default": "./dist/sync/index.js"
     }
   },
   "scripts": {
@@ -37,13 +42,25 @@
     "framer-motion": ">=11.0.0",
     "lucide-react": ">=0.400.0",
     "react": ">=18.0.0",
-    "react-dom": ">=18.0.0"
+    "react-dom": ">=18.0.0",
+    "react-hot-toast": ">=2.0.0"
   },
   "peerDependenciesMeta": {
-    "framer-motion": { "optional": true },
-    "lucide-react": { "optional": true },
-    "react": { "optional": true },
-    "react-dom": { "optional": true }
+    "framer-motion": {
+      "optional": true
+    },
+    "lucide-react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "react-hot-toast": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
@@ -54,6 +71,7 @@
     "lucide-react": "^0.575.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-hot-toast": "^2.6.1",
     "tailwind-merge": "^3.5.0",
     "typescript": "~5.9.3"
   }

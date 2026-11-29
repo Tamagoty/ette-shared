@@ -1,0 +1,51 @@
+import React from 'react';
+import { type WhatsAppBridgeStatus, type WhatsAppRitmo } from '../services/whatsappPhotoService.js';
+import type { ContactPhotoSyncItem, WhatsAppScanState, WhatsAppSelectablePerson } from '../types.js';
+export type { WhatsAppRitmo };
+interface TabFotosProps {
+    toImportPhotos: ContactPhotoSyncItem[];
+    toUploadPhoto: Array<{
+        resourceName: string;
+        avatarUrl: string;
+    }>;
+    isSyncing: boolean;
+    importingPhotoId: string | null;
+    isGoogleConnected: boolean;
+    wppBridgeUrl: string;
+    onSaveWppBridgeUrl: (url: string) => void;
+    wppProfile: string;
+    onChangeWppProfile: (profile: string) => void;
+    wppStatus: WhatsAppBridgeStatus;
+    isCheckingWppStatus: boolean;
+    isConnectingWpp: boolean;
+    isShuttingDownWpp: boolean;
+    onRefreshWppStatus: (manual?: boolean) => void;
+    onConnectWpp: () => void;
+    onDisconnectWpp: () => void;
+    onLogoutWpp: () => void;
+    onShutdownWpp: () => void;
+    wppScanState: WhatsAppScanState;
+    wppBatchSize: number;
+    onChangeWppBatchSize: (size: number) => void;
+    wppRitmo: WhatsAppRitmo;
+    onChangeWppRitmo: (ritmo: WhatsAppRitmo) => void;
+    apenasSemFotoNoWpp: boolean;
+    onToggleApenasSemFotoNoWpp: (checked: boolean) => void;
+    pularJaPesquisados: boolean;
+    onTogglePularJaPesquisados: (checked: boolean) => void;
+    wppPesquisadosCount: number;
+    isAutorizandoNovaRodada: boolean;
+    onAutorizarNovaRodadaWpp: () => void;
+    totalComTelefone: number;
+    totalSemFotoComTelefone: number;
+    totalElegiveisWpp: number;
+    opcoesBuscaWpp: WhatsAppSelectablePerson[];
+    onBuscarWhatsApp: (idsEspecificos?: string[]) => void;
+    onCancelarBuscaWhatsApp: () => void;
+    onImportarFotoUnitaria: (item: ContactPhotoSyncItem) => Promise<void>;
+    onImportarFotosEmLote: (itens: ContactPhotoSyncItem[]) => Promise<void>;
+    onDescartarFoto: (item: ContactPhotoSyncItem) => void;
+    onExportarFotosGoogle: () => Promise<void>;
+}
+export declare const TabFotos: React.FC<TabFotosProps>;
+//# sourceMappingURL=TabFotos.d.ts.map
