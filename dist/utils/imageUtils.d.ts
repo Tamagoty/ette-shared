@@ -36,6 +36,10 @@ export interface PhotoHashComparison {
  */
 export declare function calcularDHashBlob(blob: Blob): Promise<string | null>;
 /**
+ * Calcula um dHash a partir de uma URL de imagem (com cache em memória).
+ */
+export declare function calcularDHashPorUrl(url: string, customFetcher?: () => Promise<Blob | null>): Promise<string | null>;
+/**
  * Compara dois dHashes e retorna status ('identical' | 'different') e similaridade percentual.
  */
 export declare function compararDHashes(hashA: string | null, hashB: string | null): PhotoHashComparison;

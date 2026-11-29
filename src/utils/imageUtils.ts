@@ -164,6 +164,44 @@ export async function calcularDHashBlob(blob: Blob): Promise<string | null> {
 }
 
 /**
+ * Calcula um dHash a partir de uma URL de imagem (com cache em memória).
+ */
+export async function calcularDHashPorUrl(
+  url: string,
+  customFetcher?: () => Promise<Blob | null>
+): Promise<string | null> {
+  if (!url) return null;
+  if (blobHashCache.has(url)) {
+    return blobHashCache.get(url) ?? null;
+  }
+
+  try {
+    let blob: Blob | null = null;
+    if (customFetcher) {
+      blob = await customFetcher();
+    } else {
+      const res = await fetch(url, { referrerPolicy: 'no-referrer' });
+      if (res.ok) {
+        const fetched = await res.blob();
+        if (fetched && fetched.size > 0) blob = fetched;
+      }
+    }
+
+    if (!blob) {
+      blobHashCache.set(url, null);
+      return null;
+    }
+
+    const hash = await calcularDHashBlob(blob);
+    blobHashCache.set(url, hash);
+    return hash;
+  } catch {
+    blobHashCache.set(url, null);
+    return null;
+  }
+}
+
+/**
  * Compara dois dHashes e retorna status ('identical' | 'different') e similaridade percentual.
  */
 export function compararDHashes(hashA: string | null, hashB: string | null): PhotoHashComparison {

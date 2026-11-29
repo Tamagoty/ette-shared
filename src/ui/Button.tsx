@@ -2,7 +2,6 @@
 import React, { forwardRef } from 'react';
 import { motion, type HTMLMotionProps } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 export type ButtonVariant = 'primary' | 'brand' | 'secondary' | 'outline' | 'danger' | 'ghost';

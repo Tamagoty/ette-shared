@@ -124,6 +124,41 @@ export async function calcularDHashBlob(blob) {
     }
 }
 /**
+ * Calcula um dHash a partir de uma URL de imagem (com cache em memória).
+ */
+export async function calcularDHashPorUrl(url, customFetcher) {
+    if (!url)
+        return null;
+    if (blobHashCache.has(url)) {
+        return blobHashCache.get(url) ?? null;
+    }
+    try {
+        let blob = null;
+        if (customFetcher) {
+            blob = await customFetcher();
+        }
+        else {
+            const res = await fetch(url, { referrerPolicy: 'no-referrer' });
+            if (res.ok) {
+                const fetched = await res.blob();
+                if (fetched && fetched.size > 0)
+                    blob = fetched;
+            }
+        }
+        if (!blob) {
+            blobHashCache.set(url, null);
+            return null;
+        }
+        const hash = await calcularDHashBlob(blob);
+        blobHashCache.set(url, hash);
+        return hash;
+    }
+    catch {
+        blobHashCache.set(url, null);
+        return null;
+    }
+}
+/**
  * Compara dois dHashes e retorna status ('identical' | 'different') e similaridade percentual.
  */
 export function compararDHashes(hashA, hashB) {

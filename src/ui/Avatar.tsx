@@ -1,6 +1,5 @@
 // src/ui/Avatar.tsx
 import React, { useState, useEffect } from 'react';
-import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
