@@ -15,6 +15,10 @@ export interface GoogleContactsSyncDrawerProps {
         data: any[] | null;
         error: any;
     }>;
+    buscarRelacionamentos?: (...args: any[]) => Promise<{
+        data: any[] | null;
+        error: any;
+    }>;
     listarTags?: (...args: any[]) => Promise<{
         data: any[] | null;
         error: any;
@@ -41,5 +45,5 @@ export interface GoogleContactsSyncDrawerProps {
 export declare const DEFAULT_TAG_EMOJIS: Record<string, string>;
 export declare const isPhoneType: (tipo: string | null | undefined) => boolean;
 export declare const isEmailType: (tipo: string | null | undefined) => boolean;
-export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess, supabase, appName, groupName, entityLabel, appIdKey, tabelaPessoas, tabelaConfiguracoes, storageBucket, exportarDados, listarTags, getAvatarUrl, atualizarFotoPerfil, adicionarRelacionamento, salvarPessoaCompleta, renderFormDrawer, }: GoogleContactsSyncDrawerProps): React.JSX.Element | null;
+export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess, supabase, appName, groupName, entityLabel, appIdKey, tabelaPessoas, tabelaConfiguracoes, storageBucket, exportarDados, buscarRelacionamentos, listarTags, getAvatarUrl, atualizarFotoPerfil, adicionarRelacionamento, salvarPessoaCompleta, renderFormDrawer, }: GoogleContactsSyncDrawerProps): React.JSX.Element | null;
 //# sourceMappingURL=GoogleContactsSyncDrawer.d.ts.map

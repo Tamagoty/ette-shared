@@ -1,6 +1,6 @@
 {
   "name": "@ette/shared",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Biblioteca compartilhada de UI e utilitários do ecossistema Ettê",
   "type": "module",
   "main": "./dist/index.js",

@@ -6,6 +6,8 @@ import { Loader2, X, RefreshCw, CheckCircle2, Settings, Key, Download, Play, Ale
 import { clsx } from 'clsx';
 import toast from 'react-hot-toast';
 import { googleContactsService, normalizarNome, limparCheckmark, baixarFotoGoogleBlob, mapearVinculoParaGoogleRelation, mapearGoogleRelationParaTipoVinculo, extrairLogradouroNumeroComplemento } from './services/googleContactsService.js';
+import { mascaraCPFouCNPJ } from '../utils/formatters.js';
+import { getReciprocalType } from '../utils/relacionamentosUtils.js';
 import { obterUrlBridgeWhatsApp, salvarUrlBridgeWhatsApp, normalizarPerfilWpp, obterPreferenciasWpp, salvarPreferenciasWpp, carregarStatusPesquisaWhatsApp, obterStatusBridgeWhatsApp, conectarBridgeWhatsApp, desconectarBridgeWhatsApp, logoutBridgeWhatsApp, desligarBridgeWhatsApp, autorizarNovaRodadaWhatsApp, marcarContatoPesquisadoWhatsApp, buscarFotosWhatsAppModerado, baixarFotoWhatsAppBlob, } from './services/whatsappPhotoService.js';
 import { calcularDHashPorUrl, compararDHashes, comprimirImagem, } from '../utils/imageUtils.js';
 import Button from '../ui/Button.js';
@@ -152,7 +154,7 @@ const mapGoogleToPessoaPayload = (g) => {
         tags: []
     };
 };
-export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = () => { }, supabase, appName = 'Vai e Volta', groupName = 'V&V', entityLabel = 'Tripulante', appIdKey = 'VV_ID', tabelaPessoas = 'pessoas', tabelaConfiguracoes = 'configuracoes', storageBucket = 'avatars', exportarDados, listarTags, getAvatarUrl, atualizarFotoPerfil, adicionarRelacionamento, salvarPessoaCompleta, renderFormDrawer, }) {
+export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = () => { }, supabase, appName = 'Vai e Volta', groupName = 'V&V', entityLabel = 'Tripulante', appIdKey = 'VV_ID', tabelaPessoas = 'pessoas', tabelaConfiguracoes = 'configuracoes', storageBucket = 'avatars', exportarDados, buscarRelacionamentos, listarTags, getAvatarUrl, atualizarFotoPerfil, adicionarRelacionamento, salvarPessoaCompleta, renderFormDrawer, }) {
     const resolveAvatar = useCallback((path) => {
         if (!path)
             return null;
@@ -230,15 +232,18 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             return await adicionarRelacionamento(pessoaId, relacionadoId, tipo);
         }
         try {
-            const tabelaRel = tabelaPessoas === 'customers' ? 'cliente_relacionamentos' : 'pessoa_relacionamentos';
-            const col1 = tabelaPessoas === 'customers' ? 'cliente_id' : 'pessoa_id';
+            const isCustomer = tabelaPessoas === 'customers';
+            const tabelaRel = isCustomer ? 'customer_relationships' : 'pessoa_relacionamentos';
+            const col1 = isCustomer ? 'customer_id' : 'pessoa_id';
+            const col2 = isCustomer ? 'related_customer_id' : 'relacionado_id';
+            const colTipo = isCustomer ? 'relationship_type' : 'tipo';
             const { error } = await supabase
                 .from(tabelaRel)
                 .upsert({
                 [col1]: pessoaId,
-                relacionado_id: relacionadoId,
-                tipo,
-            }, { onConflict: `${col1},relacionado_id` });
+                [col2]: relacionadoId,
+                [colTipo]: tipo,
+            }, { onConflict: `${col1},${col2}` });
             return { error };
         }
         catch (err) {
@@ -475,8 +480,10 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             return p;
         const nome = String(p.nome || p.full_name || '').trim();
         const apelido = (p.apelido || p.nickname || '').trim() || null;
-        const cpf = (p.cpf || p.cpf_cnpj || p.documento || '').trim() || null;
+        const cpf = (p.cpf || p.cpf_cnpj || p.cnpj || p.documento || '').trim() || null;
         const avatarPath = p.avatar_path || p.caminho_avatar || p.avatar_url || null;
+        const dataNascimento = p.data_nascimento || p.birth_date || null;
+        const tipoPessoa = p.tipo_pessoa || (p.customer_type === 'pj' || p.cnpj ? 'pj' : 'pf');
         let contatos = Array.isArray(p.contatos) ? [...p.contatos] : [];
         if (contatos.length === 0) {
             const foneDireto = p.whatsapp || p.celular || p.phone || p.telefone;
@@ -488,6 +495,64 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                 });
             }
         }
+        // Normaliza endereço (suporta 'endereco' ou 'addresses' + address_number)
+        let endereco = p.endereco;
+        if (!endereco && p.addresses) {
+            const addrObj = Array.isArray(p.addresses) ? p.addresses[0] : p.addresses;
+            if (addrObj) {
+                const rua = addrObj.street_name || addrObj.street || addrObj.logradouro || addrObj.rua || '';
+                const num = p.address_number || addrObj.number || addrObj.numero || '';
+                const comp = p.address_complement || addrObj.complement || addrObj.complemento || '';
+                const bairro = addrObj.neighborhood || addrObj.bairro || '';
+                const cidadeNome = addrObj.cities?.name || addrObj.cidade_nome || addrObj.city || '';
+                const estadoUf = addrObj.cities?.states?.uf || addrObj.estado_uf || addrObj.state || '';
+                const cep = addrObj.cep || addrObj.postal_code || '';
+                endereco = {
+                    rua,
+                    numero: num,
+                    complemento: comp,
+                    bairro,
+                    cidade_nome: cidadeNome,
+                    estado_uf: estadoUf,
+                    cep,
+                    logradouro: {
+                        rua,
+                        bairro,
+                        cidade: {
+                            nome: cidadeNome,
+                            estado: { uf: estadoUf }
+                        }
+                    }
+                };
+            }
+        }
+        // Normaliza tags para conterem tanto 'nome' quanto 'name'
+        const rawTags = p.tags || p.tags_rel || [];
+        const tags = (Array.isArray(rawTags) ? rawTags : []).map((t) => {
+            const tagObj = t.tags || t;
+            return {
+                ...tagObj,
+                nome: tagObj.nome || tagObj.name || '',
+                name: tagObj.name || tagObj.nome || '',
+                icon: tagObj.icon || tagObj.icone || null
+            };
+        });
+        // Normaliza relacionamentos
+        const rawRels = Array.isArray(p.relacionamentos) ? p.relacionamentos : [];
+        const relacionamentos = rawRels.map((r) => ({
+            ...r,
+            relacionado_id: r.relacionado_id || r.related_customer_id || r.relacionado?.id,
+            related_customer_id: r.related_customer_id || r.relacionado_id || r.relacionado?.id,
+            tipo: r.tipo || r.relationship_type,
+            relationship_type: r.relationship_type || r.tipo,
+            relacionado: r.relacionado || r.related_customer,
+            notes: r.notes || r.observacoes || null
+        }));
+        // Normaliza contato responsável
+        const contatoResponsavel = p.contato_responsavel || (p.contact_person ? {
+            id: p.contact_person.id,
+            nome: p.contact_person.full_name || p.contact_person.nome
+        } : null);
         return {
             ...p,
             nome,
@@ -499,8 +564,212 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             avatar_path: avatarPath,
             caminho_avatar: avatarPath,
             avatar_url: avatarPath,
+            data_nascimento: dataNascimento,
+            tipo_pessoa: tipoPessoa,
             contatos,
+            endereco,
+            tags,
+            relacionamentos,
+            contato_responsavel: contatoResponsavel,
         };
+    }, []);
+    // Processa relacionamentos bilaterais e vínculos familiares multilaterais
+    const processarRelacionamentosMultilaterais = useCallback((rawPessoas, rawRels = []) => {
+        const relsMap = new Map();
+        // 1. Processa tabela de relacionamentos
+        (rawRels || []).forEach((r) => {
+            const pId = String(r.customer_id || r.pessoa_id || r.cliente_id || '');
+            const relId = String(r.related_customer_id || r.relacionado_id || r.relacionado?.id || '');
+            if (pId && relId && pId !== relId) {
+                let relType = r.relationship_type || r.tipo || 'outro';
+                if (relType === 'outro' && r.notes) {
+                    const lowerNotes = String(r.notes).toLowerCase();
+                    if (lowerNotes.includes('respons') || lowerNotes.includes('padrinho')) {
+                        relType = 'responsavel';
+                    }
+                    else if (lowerNotes.includes('associad')) {
+                        relType = 'associado';
+                    }
+                }
+                // Lado direto (sempre prevalece)
+                if (!relsMap.has(pId))
+                    relsMap.set(pId, new Map());
+                const directMap = relsMap.get(pId);
+                if (!directMap.has(relId) || !directMap.get(relId).isDirect) {
+                    directMap.set(relId, {
+                        id: r.id,
+                        pessoa_id: pId,
+                        customer_id: pId,
+                        cliente_id: pId,
+                        relacionado_id: relId,
+                        related_customer_id: relId,
+                        tipo: relType,
+                        relationship_type: relType,
+                        receives_notifications: Boolean(r.receives_notifications),
+                        notes: r.notes || null,
+                        isDirect: true
+                    });
+                }
+                // Lado recíproco
+                if (!relsMap.has(relId))
+                    relsMap.set(relId, new Map());
+                const recipMap = relsMap.get(relId);
+                if (!recipMap.has(pId)) {
+                    const recipTipo = getReciprocalType(relType);
+                    recipMap.set(pId, {
+                        id: `recip_${r.id || `${pId}_${relId}`}`,
+                        pessoa_id: relId,
+                        customer_id: relId,
+                        cliente_id: relId,
+                        relacionado_id: pId,
+                        related_customer_id: pId,
+                        tipo: recipTipo,
+                        relationship_type: recipTipo,
+                        receives_notifications: Boolean(r.receives_notifications),
+                        notes: r.notes || null,
+                        isDirect: false
+                    });
+                }
+            }
+        });
+        // 2. Mapeia também vínculos de contato responsável e contatos associados
+        (rawPessoas || []).forEach((p) => {
+            const pId = String(p.id);
+            if (!pId)
+                return;
+            // Se a pessoa já tem relacionamentos próprios na carga inicial
+            if (Array.isArray(p.relacionamentos)) {
+                p.relacionamentos.forEach((r) => {
+                    const rId = String(r.relacionado_id || r.related_customer_id || r.relacionado?.id || '');
+                    const rTipo = r.tipo || r.relationship_type || 'outro';
+                    if (rId && rId !== pId) {
+                        if (!relsMap.has(pId))
+                            relsMap.set(pId, new Map());
+                        const directMap = relsMap.get(pId);
+                        if (!directMap.has(rId)) {
+                            directMap.set(rId, {
+                                ...r,
+                                relacionado_id: rId,
+                                related_customer_id: rId,
+                                tipo: rTipo,
+                                relationship_type: rTipo,
+                                isDirect: true
+                            });
+                        }
+                    }
+                });
+            }
+            // Contato Responsável
+            const respId = p.contact_person_id || p.contato_responsavel_id || p.contact_person?.id || p.contato_responsavel?.id;
+            if (respId && String(respId) !== pId) {
+                const respIdStr = String(respId);
+                if (!relsMap.has(pId))
+                    relsMap.set(pId, new Map());
+                const pMap = relsMap.get(pId);
+                if (!pMap.has(respIdStr)) {
+                    pMap.set(respIdStr, {
+                        id: `resp_${pId}_${respIdStr}`,
+                        relacionado_id: respIdStr,
+                        related_customer_id: respIdStr,
+                        tipo: 'responsavel',
+                        relationship_type: 'responsavel',
+                        notes: 'Contato Responsável',
+                        isDirect: true
+                    });
+                }
+                // Lado recíproco
+                if (!relsMap.has(respIdStr))
+                    relsMap.set(respIdStr, new Map());
+                const respMap = relsMap.get(respIdStr);
+                if (!respMap.has(pId)) {
+                    respMap.set(pId, {
+                        id: `assoc_${respIdStr}_${pId}`,
+                        relacionado_id: pId,
+                        related_customer_id: pId,
+                        tipo: 'associado',
+                        relationship_type: 'associado',
+                        notes: 'Contato Associado',
+                        isDirect: false
+                    });
+                }
+            }
+            // Contatos Associados
+            if (Array.isArray(p.associated_contacts)) {
+                p.associated_contacts.forEach((assoc) => {
+                    const aId = String(assoc.id);
+                    if (aId && aId !== pId) {
+                        if (!relsMap.has(pId))
+                            relsMap.set(pId, new Map());
+                        const pMap = relsMap.get(pId);
+                        if (!pMap.has(aId)) {
+                            pMap.set(aId, {
+                                id: `assoc_${pId}_${aId}`,
+                                relacionado_id: aId,
+                                related_customer_id: aId,
+                                tipo: 'associado',
+                                relationship_type: 'associado',
+                                notes: 'Contato Associado',
+                                isDirect: true
+                            });
+                        }
+                        // Lado recíproco
+                        if (!relsMap.has(aId))
+                            relsMap.set(aId, new Map());
+                        const assocMap = relsMap.get(aId);
+                        if (!assocMap.has(pId)) {
+                            assocMap.set(pId, {
+                                id: `resp_${aId}_${pId}`,
+                                relacionado_id: pId,
+                                related_customer_id: pId,
+                                tipo: 'responsavel',
+                                relationship_type: 'responsavel',
+                                notes: 'Contato Responsável',
+                                isDirect: false
+                            });
+                        }
+                    }
+                });
+            }
+        });
+        return (rawPessoas || []).map((p) => {
+            const pId = String(p.id);
+            const relsArr = relsMap.has(pId) ? Array.from(relsMap.get(pId).values()) : (p.relacionamentos || []);
+            return {
+                ...p,
+                relacionamentos: relsArr
+            };
+        });
+    }, []);
+    // Formata padrão oficial de notas com CPF/CNPJ, Responsável, Associados e Vínculos
+    const gerarNotasParaGoogle = useCallback((pessoa, relationsPayload = []) => {
+        const notasArray = [];
+        const docVal = pessoa.cpf || pessoa.cpf_cnpj || pessoa.cnpj || pessoa.documento;
+        if (docVal) {
+            const docLabel = (pessoa.tipo_pessoa === 'pj' || pessoa.cnpj) ? 'CNPJ' : 'CPF';
+            notasArray.push(`${docLabel}: ${mascaraCPFouCNPJ(docVal)}`);
+        }
+        if (pessoa.associated_contacts && Array.isArray(pessoa.associated_contacts) && pessoa.associated_contacts.length > 0) {
+            const nomesAssociados = pessoa.associated_contacts.map((c) => c.full_name || c.nome).filter(Boolean).join(', ');
+            if (nomesAssociados)
+                notasArray.push(`Associados: ${nomesAssociados}`);
+        }
+        const respNome = pessoa.contato_responsavel?.nome || pessoa.contact_person?.full_name || pessoa.contact_person?.nome;
+        if (respNome) {
+            notasArray.push(`Responsável: ${respNome}`);
+        }
+        if (relationsPayload.length > 0) {
+            const vinculosTexto = relationsPayload
+                .map((r) => `${r.formattedType || r.type}: ${r.person}`)
+                .join(' | ');
+            notasArray.push(`Vínculos: ${vinculosTexto}`);
+        }
+        if (pessoa.observacoes || pessoa.notes || pessoa.observacao) {
+            const obs = String(pessoa.observacoes || pessoa.notes || pessoa.observacao).trim();
+            if (obs && !obs.startsWith('Migrado')) {
+                notasArray.push(obs);
+            }
+        }
+        return notasArray.join('\n');
     }, []);
     const mesclarStatusWpp = useCallback(async (pessoas) => {
         if (!pessoas || pessoas.length === 0)
@@ -535,7 +804,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     }
                 });
             }
-            // 2. Garantir que o grupo V&V exista
+            // 2. Garantir que o grupo principal exista
             let groupId = groupsMap[groupName];
             if (!groupId) {
                 const resCreate = await fetch("https://people.googleapis.com/v1/contactGroups", {
@@ -556,17 +825,36 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             }
             setAppGroupId(groupId || null);
             setGoogleGroups(groupsMap);
-            const [googleRes, dbRes, tagsRes] = await Promise.all([
+            const [googleRes, dbRes, tagsRes, relsRes] = await Promise.all([
                 googleContactsService.listarContatosGoogle(token),
                 exportarDados(),
-                (listarTags ? listarTags() : Promise.resolve({ data: [], error: null }))
+                (listarTags ? listarTags() : Promise.resolve({ data: [], error: null })),
+                (buscarRelacionamentos ? buscarRelacionamentos() : Promise.resolve({ data: [], error: null }))
             ]);
             setGoogleContacts(googleRes);
-            const pessoasCarregadas = await mesclarStatusWpp(dbRes.data || []);
-            console.log(`[GoogleSync] Tripulantes carregados: ${pessoasCarregadas.length}, com foto no V&V: ${pessoasCarregadas.filter((p) => p.avatar_path).length}`);
+            const pessoasComRels = processarRelacionamentosMultilaterais(dbRes.data || [], relsRes.data || []);
+            const pessoasCarregadas = await mesclarStatusWpp(pessoasComRels);
+            console.log(`[GoogleSync] ${entityLabel}s carregados: ${pessoasCarregadas.length}, com foto: ${pessoasCarregadas.filter((p) => p.avatar_path).length}`);
             setPessoasDb(pessoasCarregadas);
-            if (tagsRes.data) {
-                setTodasTags(tagsRes.data);
+            if (tagsRes) {
+                const rawTagsData = tagsRes.data || (Array.isArray(tagsRes) ? tagsRes : []);
+                const normTags = rawTagsData.map((t) => {
+                    const tObj = t.tags || t;
+                    return {
+                        ...tObj,
+                        nome: tObj.nome || tObj.name || '',
+                        name: tObj.name || tObj.nome || '',
+                        icon: tObj.icon || tObj.icone || null
+                    };
+                });
+                setTodasTags(normTags);
+                const dbEmojis = {};
+                normTags.forEach((t) => {
+                    if (t.icon && (t.nome || t.name)) {
+                        dbEmojis[t.nome || t.name] = t.icon;
+                    }
+                });
+                setTagEmojis(prev => ({ ...DEFAULT_TAG_EMOJIS, ...prev, ...dbEmojis }));
             }
             toast.success('Dados carregados com sucesso!', { id: toastId });
         }
@@ -753,10 +1041,20 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     eh_principal: true
                 });
             }
-            const notasArray = [];
-            if (pessoa.contato_responsavel)
-                notasArray.push(`Responsável: ${pessoa.contato_responsavel.nome}`);
-            const notes = notasArray.join(' ::: ');
+            // Rede Familiar (relations)
+            const relationsPayload = [];
+            const seenParente = new Set();
+            (pessoa.relacionamentos || []).forEach((rel) => {
+                const relId = rel.relacionado_id || rel.related_customer_id;
+                const relTipo = rel.tipo || rel.relationship_type;
+                const parente = pessoasDb.find(x => x.id === relId);
+                const nomeParente = obterNomeGoogleParaParente(relId, parente || rel.relacionado || rel.related_customer);
+                if (nomeParente && !seenParente.has(nomeParente.toLowerCase())) {
+                    seenParente.add(nomeParente.toLowerCase());
+                    relationsPayload.push(mapearVinculoParaGoogleRelation(relTipo, nomeParente, rel.notes));
+                }
+            });
+            const notes = gerarNotasParaGoogle(pessoa, relationsPayload);
             let street = "", city = "", region = "", postcode = "", extendedAddr = "";
             if (pessoa.endereco) {
                 const end = pessoa.endereco;
@@ -812,9 +1110,10 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             }
             const tags = pessoa.tags || [];
             tags.forEach((t) => {
-                if (!t.nome)
+                const tName = t.nome || t.name;
+                if (!tName)
                     return;
-                const groupResourceName = googleGroupsLower[t.nome.toLowerCase().trim()];
+                const groupResourceName = googleGroupsLower[tName.toLowerCase().trim()];
                 if (groupResourceName) {
                     membershipsPayload.push({ contactGroupMembership: { contactGroupResourceName: groupResourceName } });
                 }
@@ -890,17 +1189,6 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             if (userDefinedList.length > 0) {
                 personData.userDefined = userDefinedList;
             }
-            // Rede Familiar (relations)
-            const relationsPayload = [];
-            const seenParente = new Set();
-            (pessoa.relacionamentos || []).forEach((rel) => {
-                const parente = pessoasDb.find(x => x.id === rel.relacionado_id);
-                const nomeParente = obterNomeGoogleParaParente(rel.relacionado_id, parente || rel.relacionado);
-                if (nomeParente && !seenParente.has(nomeParente.toLowerCase())) {
-                    seenParente.add(nomeParente.toLowerCase());
-                    relationsPayload.push(mapearVinculoParaGoogleRelation(rel.tipo, nomeParente));
-                }
-            });
             if (relationsPayload.length > 0) {
                 personData.relations = relationsPayload;
             }
@@ -920,14 +1208,15 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             else {
                 let precisaUpdate = false;
                 const differences = [];
-                // Verificar Marcadores do V&V (Grupo principal + Grupos das tags)
+                // Verificar Marcadores do App (Grupo principal + Grupos das tags)
                 const desejadosGroupIds = new Set();
                 if (appGroupId)
                     desejadosGroupIds.add(appGroupId);
                 tags.forEach((t) => {
-                    if (!t.nome)
+                    const tName = t.nome || t.name;
+                    if (!tName)
                         return;
-                    const groupResourceName = googleGroupsLower[t.nome.toLowerCase().trim()];
+                    const groupResourceName = googleGroupsLower[tName.toLowerCase().trim()];
                     if (groupResourceName)
                         desejadosGroupIds.add(groupResourceName);
                 });
@@ -936,7 +1225,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     gGroupIds.some(gId => vvManagedGroupIds.has(gId) && !desejadosGroupIds.has(gId));
                 if (tagsDiferentes) {
                     precisaUpdate = true;
-                    const vvTagNames = ['V&V', ...tags.map((t) => t.nome)];
+                    const vvTagNames = [groupName, ...tags.map((t) => t.nome || t.name).filter(Boolean)];
                     const googleTagNames = [];
                     gGroupIds.forEach(gId => {
                         const entry = Object.entries(googleGroups).find(([_, resName]) => resName === gId);
@@ -945,7 +1234,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     });
                     differences.push({
                         field: 'Marcadores / Grupos',
-                        googleVal: googleTagNames.join(', ') || 'Nenhum marcador do V&V',
+                        googleVal: googleTagNames.join(', ') || `Nenhum marcador do ${appName}`,
                         vvVal: vvTagNames.join(', ')
                     });
                 }
@@ -1036,13 +1325,13 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                         vvVal: urlsPayload.map((u) => u.value).join(', ') || '(Sem links)'
                     });
                 }
-                // Biografia / Notas
+                // Biografia / Notas (incluindo CPF, CNPJ e Vínculos)
                 const gNotes = matchingGoogle.raw.biographies?.[0]?.value || '';
                 const dbNotes = notes || '';
                 if (gNotes !== dbNotes && dbNotes) {
                     precisaUpdate = true;
                     differences.push({
-                        field: 'Notas',
+                        field: 'Notas & Documento',
                         googleVal: gNotes || '(Sem notas)',
                         vvVal: dbNotes
                     });
@@ -1313,9 +1602,11 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             if (p.eh_pessoa_base || p.sincronizar_google === false)
                 return;
             (p.relacionamentos || []).forEach((rel) => {
-                const parente = pessoasDb.find(x => x.id === rel.relacionado_id);
-                const parenteNome = obterNomeGoogleParaParente(rel.relacionado_id, parente || rel.relacionado);
-                const chave = `${p.id}-${rel.relacionado_id}-${rel.tipo}`;
+                const relId = rel.relacionado_id || rel.related_customer_id;
+                const relTipo = rel.tipo || rel.relationship_type;
+                const parente = pessoasDb.find(x => x.id === relId);
+                const parenteNome = obterNomeGoogleParaParente(relId, parente || rel.relacionado || rel.related_customer);
+                const chave = `${p.id}-${relId}-${relTipo}`;
                 if (!relsProcessados.has(chave) && parenteNome) {
                     relsProcessados.add(chave);
                     const gContact = googleMap.get(normalizarNome(p.nome));
@@ -1323,22 +1614,22 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     familyRelations.push({
                         pessoa: p,
                         googleContact: gContact,
-                        relationType: rel.tipo,
+                        relationType: relTipo,
                         relatedPessoaNome: parenteNome,
-                        relatedPessoaId: rel.relacionado_id,
+                        relatedPessoaId: relId,
                         status: hasRelationInGoogle ? 'sincronizado' : 'pendente_no_google'
                     });
                 }
             });
         });
-        // Detectar relações que o Google tem mas o V&V não tem
+        // Detectar relações que o Google tem mas o app não tem
         googleContacts.forEach(gContact => {
             const p = dbMap.get(gContact.norm_name);
             if (p && gContact.relations && gContact.relations.length > 0) {
                 gContact.relations.forEach((gr) => {
                     const parenteDb = dbMap.get(normalizarNome(gr.person));
-                    const jaTemRelNoVV = (p.relacionamentos || []).some((r) => r.relacionado_id === parenteDb?.id);
-                    if (parenteDb && !jaTemRelNoVV) {
+                    const jaTemRelNoApp = (p.relacionamentos || []).some((r) => (r.relacionado_id === parenteDb?.id || r.related_customer_id === parenteDb?.id));
+                    if (parenteDb && !jaTemRelNoApp) {
                         const relTypeInfo = mapearGoogleRelationParaTipoVinculo(gr.type, gr.formattedType);
                         familyRelations.push({
                             pessoa: p,
@@ -1508,12 +1799,38 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
     };
     const construirPayloadContact = (pessoa, desejadoNome, activeGroupsMap, freshGooglePerson) => {
         const dbContatosRaw = pessoa.contatos || [];
-        const telefonesPrincipais = dbContatosRaw.filter((c) => c.tipo === 'telefone' && c.valor);
-        const emailsPrincipais = dbContatosRaw.filter((c) => c.tipo === 'email' && c.valor);
-        const notasArray = [];
-        if (pessoa.contato_responsavel)
-            notasArray.push(`Responsável: ${pessoa.contato_responsavel.nome}`);
-        const notes = notasArray.join(' ::: ');
+        const telefonesPrincipais = dbContatosRaw.filter((c) => isPhoneType(c.tipo) && c.valor);
+        const emailsPrincipais = dbContatosRaw.filter((c) => isEmailType(c.tipo) && c.valor);
+        if (telefonesPrincipais.length === 0 && (pessoa.celular_principal || pessoa.telefone)) {
+            telefonesPrincipais.push({
+                tipo: 'celular',
+                titulo: 'Celular',
+                valor: pessoa.celular_principal || pessoa.telefone,
+                eh_principal: true
+            });
+        }
+        if (emailsPrincipais.length === 0 && (pessoa.email_principal || pessoa.email)) {
+            emailsPrincipais.push({
+                tipo: 'email',
+                titulo: 'Principal',
+                valor: pessoa.email_principal || pessoa.email,
+                eh_principal: true
+            });
+        }
+        // Rede Familiar (relations)
+        const relationsPayload = [];
+        const seenParente = new Set();
+        (pessoa.relacionamentos || []).forEach((rel) => {
+            const relId = rel.relacionado_id || rel.related_customer_id;
+            const relTipo = rel.tipo || rel.relationship_type;
+            const parente = pessoasDb.find(x => x.id === relId);
+            const nomeParente = obterNomeGoogleParaParente(relId, parente || rel.relacionado || rel.related_customer);
+            if (nomeParente && !seenParente.has(nomeParente.toLowerCase())) {
+                seenParente.add(nomeParente.toLowerCase());
+                relationsPayload.push(mapearVinculoParaGoogleRelation(relTipo, nomeParente, rel.notes));
+            }
+        });
+        const notes = gerarNotasParaGoogle(pessoa, relationsPayload);
         let street = "", city = "", region = "", postcode = "", extendedAddr = "";
         if (pessoa.endereco) {
             const end = pessoa.endereco;
@@ -1559,9 +1876,10 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         if (appGroupId)
             vvManagedGroupIds.add(appGroupId);
         todasTags.forEach((t) => {
-            if (!t.nome)
+            const tName = t.nome || t.name;
+            if (!tName)
                 return;
-            const groupResourceName = activeGroupsMapLower[t.nome.toLowerCase().trim()];
+            const groupResourceName = activeGroupsMapLower[tName.toLowerCase().trim()];
             if (groupResourceName)
                 vvManagedGroupIds.add(groupResourceName);
         });
@@ -1570,9 +1888,10 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             desejadosGroupIds.add(appGroupId);
         const tags = pessoa.tags || [];
         tags.forEach((t) => {
-            if (!t.nome)
+            const tName = t.nome || t.name;
+            if (!tName)
                 return;
-            const groupResourceName = activeGroupsMapLower[t.nome.toLowerCase().trim()];
+            const groupResourceName = activeGroupsMapLower[tName.toLowerCase().trim()];
             if (groupResourceName) {
                 desejadosGroupIds.add(groupResourceName);
                 vvManagedGroupIds.add(groupResourceName);
@@ -1592,7 +1911,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             return {
                 ...(existingEmail?.metadata ? { metadata: existingEmail.metadata } : {}),
                 value: c.valor,
-                type: obterGoogleContactType(c.titulo, 'home')
+                type: obterGoogleContactType(c.titulo || c.rotulo || c.tipo, 'home')
             };
         });
         const updatedPhones = telefonesPrincipais.map((c, idx) => {
@@ -1600,7 +1919,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             return {
                 ...(existingPhone?.metadata ? { metadata: existingPhone.metadata } : {}),
                 value: normalizarTelefoneParaGoogle(c.valor),
-                type: obterGoogleContactType(c.titulo, 'mobile')
+                type: obterGoogleContactType(c.titulo || c.rotulo || c.tipo, 'mobile')
             };
         });
         const updatedBio = notes ? [{
@@ -1731,17 +2050,9 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             mergedData.userDefined = userDefinedList;
         }
         // 3. Rede Familiar (relations)
-        const relationsPayload = [];
-        const seenParente = new Set();
-        (pessoa.relacionamentos || []).forEach((rel) => {
-            const parente = pessoasDb.find(x => x.id === rel.relacionado_id);
-            const nomeParente = obterNomeGoogleParaParente(rel.relacionado_id, parente || rel.relacionado);
-            if (nomeParente && !seenParente.has(nomeParente.toLowerCase())) {
-                seenParente.add(nomeParente.toLowerCase());
-                relationsPayload.push(mapearVinculoParaGoogleRelation(rel.tipo, nomeParente));
-            }
-        });
-        mergedData.relations = relationsPayload;
+        if (relationsPayload.length > 0) {
+            mergedData.relations = relationsPayload;
+        }
         return mergedData;
     };
     // Candidatos e estatísticas de tripulantes com telefone válido para busca no WhatsApp
@@ -2070,10 +2381,14 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         setIsLoadingPessoasWpp(true);
         const toastId = toast.loading(`Carregando ${entityLabel.toLowerCase()}s para busca no WhatsApp...`);
         try {
-            const dbRes = await exportarDados();
+            const [dbRes, relsRes] = await Promise.all([
+                exportarDados(),
+                (buscarRelacionamentos ? buscarRelacionamentos() : Promise.resolve({ data: [], error: null }))
+            ]);
             if (dbRes.error)
                 throw dbRes.error;
-            const pessoasCarregadas = await mesclarStatusWpp(dbRes.data || []);
+            const pessoasComRels = processarRelacionamentosMultilaterais(dbRes.data || [], relsRes.data || []);
+            const pessoasCarregadas = await mesclarStatusWpp(pessoasComRels);
             setPessoasDb(pessoasCarregadas);
             toast.success(`${entityLabel}s carregados!`, { id: toastId });
         }
