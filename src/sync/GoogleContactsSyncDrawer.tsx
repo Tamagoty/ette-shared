@@ -447,6 +447,26 @@ export default function GoogleContactsSyncDrawer({
   const [aplicarEmojis, setAplicarEmojis] = useState(true);
   const [forcarFoto, setForcarFoto] = useState(false);
   const [removerOrfaosGoogle, setRemoverOrfaosGoogle] = useState(false);
+  const [sincronizarSemTelefone, setSincronizarSemTelefone] = useState(() => {
+    const saved = localStorage.getItem('sync_sem_telefone') ?? localStorage.getItem('pc_sync_sem_telefone');
+    return saved !== null ? saved === 'true' : true;
+  });
+  const [sincronizarPessoasBase, setSincronizarPessoasBase] = useState(() => {
+    const saved = localStorage.getItem('sync_pessoas_base') ?? localStorage.getItem('pc_sync_pessoas_base');
+    return saved !== null ? saved === 'true' : false;
+  });
+
+  const handleToggleSincronizarSemTelefone = (checked: boolean) => {
+    setSincronizarSemTelefone(checked);
+    localStorage.setItem('sync_sem_telefone', String(checked));
+    localStorage.setItem('pc_sync_sem_telefone', String(checked));
+  };
+
+  const handleToggleSincronizarPessoasBase = (checked: boolean) => {
+    setSincronizarPessoasBase(checked);
+    localStorage.setItem('sync_pessoas_base', String(checked));
+    localStorage.setItem('pc_sync_pessoas_base', String(checked));
+  };
 
   // Filtro de importação (Apenas contatos rotulados V&V ou todos os contatos do Google)
   const [apenasRotuladosVV, setApenasRotuladosVV] = useState(true);
@@ -691,6 +711,12 @@ export default function GoogleContactsSyncDrawer({
       nome: p.contact_person.full_name || p.contact_person.nome
     } : null);
 
+    const isBase = Boolean(p.is_base || p.eh_pessoa_base);
+    const solicitouRemocao = Boolean(p.solicitou_remocao);
+    const isAtivo = p.ativo !== undefined 
+      ? Boolean(p.ativo) 
+      : (p.is_active !== undefined ? Boolean(p.is_active) : (p.status !== 'inativo'));
+
     return {
       ...p,
       nome,
@@ -709,6 +735,11 @@ export default function GoogleContactsSyncDrawer({
       tags,
       relacionamentos,
       contato_responsavel: contatoResponsavel,
+      is_base: isBase,
+      eh_pessoa_base: isBase,
+      solicitou_remocao: solicitouRemocao,
+      ativo: isAtivo,
+      is_active: isAtivo,
     };
   }, []);
 
@@ -1039,7 +1070,22 @@ export default function GoogleContactsSyncDrawer({
     }
 
     if (usarIconesStatus) {
-      nome += pessoa.ativo ? " ✅" : " ❌";
+      const contatos = pessoa.contatos || [];
+      const temTelefoneAtivo = contatos.some(
+        (c: any) => isPhoneType(c.tipo) && c.is_active !== false && Boolean(c.valor)
+      ) || Boolean(pessoa.celular_principal || pessoa.telefone || pessoa.whatsapp);
+
+      const isAtivo = pessoa.ativo !== undefined 
+        ? Boolean(pessoa.ativo) 
+        : (pessoa.is_active !== undefined ? Boolean(pessoa.is_active) : (pessoa.status !== 'inativo'));
+
+      if (pessoa.solicitou_remocao) {
+        nome += " ⚠️";
+      } else if (isAtivo && temTelefoneAtivo) {
+        nome += " ✅";
+      } else {
+        nome += " ❌";
+      }
     }
 
     return nome.trim();
@@ -1079,13 +1125,14 @@ export default function GoogleContactsSyncDrawer({
     }
 
     // Se o parente for pessoa normal (não base), usa o nome desejado com que ele será criado no Google
-    if (parente && !parente.eh_pessoa_base && parente.sincronizar_google !== false) {
+    const parenteEhBase = Boolean(parente?.is_base || parente?.eh_pessoa_base);
+    if (parente && (!parenteEhBase || sincronizarPessoasBase) && parente.sincronizar_google !== false) {
       return gerarNomeDesejado(parente).trim();
     }
 
     // Fallback: nome do cadastro no V&V
     return parente?.nome?.trim() || '';
-  }, [googleContacts, pessoasDb, gerarNomeDesejado]);
+  }, [googleContacts, pessoasDb, gerarNomeDesejado, sincronizarPessoasBase]);
 
   // Motor de Diff Computado em Tempo Real
   const diff = useMemo(() => {
@@ -1158,15 +1205,15 @@ export default function GoogleContactsSyncDrawer({
 
     // 1. Banco de Dados -> Google
     pessoasDb.forEach(pessoa => {
-      // Bloqueia pessoas bases (árvore genealógica) e cadastros com sincronização desativada
-      if (pessoa.eh_pessoa_base || pessoa.sincronizar_google === false) {
+      // Bloqueia cadastros com sincronização desativada
+      if (pessoa.sincronizar_google === false) {
         return;
       }
 
-      const normName = normalizarNome(pessoa.nome);
+      const ehBase = Boolean(pessoa.is_base || pessoa.eh_pessoa_base);
+      const normName = normalizarNome(pessoa.nome || pessoa.full_name);
       if (!normName) return;
 
-      const desejadoNome = gerarNomeDesejado(pessoa);
       const dbContatosRaw = pessoa.contatos || [];
       const telefonesPrincipais = dbContatosRaw.filter((c: any) => {
         if (!isPhoneType(c.tipo) || !c.valor) return false;
@@ -1197,6 +1244,23 @@ export default function GoogleContactsSyncDrawer({
         });
       }
 
+      // Localizar contato correspondente no Google previamente
+      let matchingGoogle = googleMapByVVId.get(pessoa.id) || googleMap.get(normName);
+      if (!matchingGoogle) {
+        for (const f of fones) {
+          const normPhone = normalizarTelefoneParaVV(f);
+          if (normPhone && googleMapByPhone.has(normPhone)) {
+            matchingGoogle = googleMapByPhone.get(normPhone);
+            break;
+          }
+        }
+      }
+
+      // Se for pessoa base e não estiver habilitado para sincronizar pessoas base, não envia para o Google a menos que já exista lá
+      if (ehBase && !sincronizarPessoasBase && !matchingGoogle) {
+        return;
+      }
+
       // Rede Familiar (relations)
       const relationsPayload: any[] = [];
       const seenParente = new Set<string>();
@@ -1211,6 +1275,17 @@ export default function GoogleContactsSyncDrawer({
         }
       });
 
+      // Critério para envio de cadastros sem telefone
+      const temTelefoneOuEmail = fones.length > 0 || emails.length > 0;
+      const temVinculos = relationsPayload.length > 0;
+      const podeEnviarSemTelefone = sincronizarSemTelefone && temVinculos;
+
+      // Se não tem telefone nem e-mail, e não pode enviar sem telefone, e não existe no Google: ignora
+      if (!temTelefoneOuEmail && !podeEnviarSemTelefone && !matchingGoogle) {
+        return;
+      }
+
+      const desejadoNome = gerarNomeDesejado(pessoa);
       const notes = gerarNotasParaGoogle(pessoa, relationsPayload);
 
       let street = "", city = "", region = "", postcode = "", extendedAddr = "";
@@ -1358,17 +1433,6 @@ export default function GoogleContactsSyncDrawer({
 
       if (relationsPayload.length > 0) {
         personData.relations = relationsPayload;
-      }
-
-      let matchingGoogle = googleMapByVVId.get(pessoa.id) || googleMap.get(normName);
-      if (!matchingGoogle) {
-        for (const f of fones) {
-          const normPhone = normalizarTelefoneParaVV(f);
-          if (normPhone && googleMapByPhone.has(normPhone)) {
-            matchingGoogle = googleMapByPhone.get(normPhone);
-            break;
-          }
-        }
       }
 
       if (!matchingGoogle) {
@@ -1799,7 +1863,8 @@ export default function GoogleContactsSyncDrawer({
     const relsProcessados = new Set<string>();
 
     pessoasDb.forEach(p => {
-      if (p.eh_pessoa_base || p.sincronizar_google === false) return;
+      const ehBase = Boolean(p.is_base || p.eh_pessoa_base);
+      if ((ehBase && !sincronizarPessoasBase) || p.sincronizar_google === false) return;
       (p.relacionamentos || []).forEach((rel: any) => {
         const relId = rel.relacionado_id || rel.related_customer_id;
         const relTipo = rel.tipo || rel.relationship_type;
@@ -1850,7 +1915,7 @@ export default function GoogleContactsSyncDrawer({
     });
 
     return { toCreateGoogle, toUpdateGoogle, toImportVV, toDeleteGoogle, toUploadPhoto, toImportPhotos, familyRelations };
-  }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis]);
+  }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis, sincronizarSemTelefone, sincronizarPessoasBase]);
 
   const toggleExpandCard = (resourceName: string) => {
     setExpandedCardIds(prev => {
@@ -3668,6 +3733,26 @@ export default function GoogleContactsSyncDrawer({
                         className="w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer"
                       />
                       <span className="text-cosmic-light select-none text-red-400">Excluir órfãos do Google</span>
+                    </label>
+
+                    <label className="flex gap-3 items-start cursor-pointer text-xs" onClick={() => handleToggleSincronizarSemTelefone(!sincronizarSemTelefone)}>
+                      <input 
+                        type="checkbox" 
+                        checked={sincronizarSemTelefone}
+                        onChange={(e) => handleToggleSincronizarSemTelefone(e.target.checked)}
+                        className="w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer"
+                      />
+                      <span className="text-cosmic-light select-none">Enviar cadastros sem telefone (com vínculos)</span>
+                    </label>
+
+                    <label className="flex gap-3 items-start cursor-pointer text-xs" onClick={() => handleToggleSincronizarPessoasBase(!sincronizarPessoasBase)}>
+                      <input 
+                        type="checkbox" 
+                        checked={sincronizarPessoasBase}
+                        onChange={(e) => handleToggleSincronizarPessoasBase(e.target.checked)}
+                        className="w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer"
+                      />
+                      <span className="text-cosmic-light select-none">Enviar pessoas base (árvore genealógica)</span>
                     </label>
                   </div>
                 </div>

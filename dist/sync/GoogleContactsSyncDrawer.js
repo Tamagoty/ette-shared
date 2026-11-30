@@ -327,6 +327,24 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
     const [aplicarEmojis, setAplicarEmojis] = useState(true);
     const [forcarFoto, setForcarFoto] = useState(false);
     const [removerOrfaosGoogle, setRemoverOrfaosGoogle] = useState(false);
+    const [sincronizarSemTelefone, setSincronizarSemTelefone] = useState(() => {
+        const saved = localStorage.getItem('sync_sem_telefone') ?? localStorage.getItem('pc_sync_sem_telefone');
+        return saved !== null ? saved === 'true' : true;
+    });
+    const [sincronizarPessoasBase, setSincronizarPessoasBase] = useState(() => {
+        const saved = localStorage.getItem('sync_pessoas_base') ?? localStorage.getItem('pc_sync_pessoas_base');
+        return saved !== null ? saved === 'true' : false;
+    });
+    const handleToggleSincronizarSemTelefone = (checked) => {
+        setSincronizarSemTelefone(checked);
+        localStorage.setItem('sync_sem_telefone', String(checked));
+        localStorage.setItem('pc_sync_sem_telefone', String(checked));
+    };
+    const handleToggleSincronizarPessoasBase = (checked) => {
+        setSincronizarPessoasBase(checked);
+        localStorage.setItem('sync_pessoas_base', String(checked));
+        localStorage.setItem('pc_sync_pessoas_base', String(checked));
+    };
     // Filtro de importação (Apenas contatos rotulados V&V ou todos os contatos do Google)
     const [apenasRotuladosVV, setApenasRotuladosVV] = useState(true);
     // Seleção individual de operações
@@ -553,6 +571,11 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             id: p.contact_person.id,
             nome: p.contact_person.full_name || p.contact_person.nome
         } : null);
+        const isBase = Boolean(p.is_base || p.eh_pessoa_base);
+        const solicitouRemocao = Boolean(p.solicitou_remocao);
+        const isAtivo = p.ativo !== undefined
+            ? Boolean(p.ativo)
+            : (p.is_active !== undefined ? Boolean(p.is_active) : (p.status !== 'inativo'));
         return {
             ...p,
             nome,
@@ -571,6 +594,11 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             tags,
             relacionamentos,
             contato_responsavel: contatoResponsavel,
+            is_base: isBase,
+            eh_pessoa_base: isBase,
+            solicitou_remocao: solicitouRemocao,
+            ativo: isAtivo,
+            is_active: isAtivo,
         };
     }, []);
     // Processa relacionamentos bilaterais e vínculos familiares multilaterais
@@ -895,7 +923,20 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             }
         }
         if (usarIconesStatus) {
-            nome += pessoa.ativo ? " ✅" : " ❌";
+            const contatos = pessoa.contatos || [];
+            const temTelefoneAtivo = contatos.some((c) => isPhoneType(c.tipo) && c.is_active !== false && Boolean(c.valor)) || Boolean(pessoa.celular_principal || pessoa.telefone || pessoa.whatsapp);
+            const isAtivo = pessoa.ativo !== undefined
+                ? Boolean(pessoa.ativo)
+                : (pessoa.is_active !== undefined ? Boolean(pessoa.is_active) : (pessoa.status !== 'inativo'));
+            if (pessoa.solicitou_remocao) {
+                nome += " ⚠️";
+            }
+            else if (isAtivo && temTelefoneAtivo) {
+                nome += " ✅";
+            }
+            else {
+                nome += " ❌";
+            }
         }
         return nome.trim();
     };
@@ -929,12 +970,13 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             return gCont.name.trim();
         }
         // Se o parente for pessoa normal (não base), usa o nome desejado com que ele será criado no Google
-        if (parente && !parente.eh_pessoa_base && parente.sincronizar_google !== false) {
+        const parenteEhBase = Boolean(parente?.is_base || parente?.eh_pessoa_base);
+        if (parente && (!parenteEhBase || sincronizarPessoasBase) && parente.sincronizar_google !== false) {
             return gerarNomeDesejado(parente).trim();
         }
         // Fallback: nome do cadastro no V&V
         return parente?.nome?.trim() || '';
-    }, [googleContacts, pessoasDb, gerarNomeDesejado]);
+    }, [googleContacts, pessoasDb, gerarNomeDesejado, sincronizarPessoasBase]);
     // Motor de Diff Computado em Tempo Real
     const diff = useMemo(() => {
         const toCreateGoogle = [];
@@ -1003,14 +1045,14 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         });
         // 1. Banco de Dados -> Google
         pessoasDb.forEach(pessoa => {
-            // Bloqueia pessoas bases (árvore genealógica) e cadastros com sincronização desativada
-            if (pessoa.eh_pessoa_base || pessoa.sincronizar_google === false) {
+            // Bloqueia cadastros com sincronização desativada
+            if (pessoa.sincronizar_google === false) {
                 return;
             }
-            const normName = normalizarNome(pessoa.nome);
+            const ehBase = Boolean(pessoa.is_base || pessoa.eh_pessoa_base);
+            const normName = normalizarNome(pessoa.nome || pessoa.full_name);
             if (!normName)
                 return;
-            const desejadoNome = gerarNomeDesejado(pessoa);
             const dbContatosRaw = pessoa.contatos || [];
             const telefonesPrincipais = dbContatosRaw.filter((c) => {
                 if (!isPhoneType(c.tipo) || !c.valor)
@@ -1041,6 +1083,21 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     eh_principal: true
                 });
             }
+            // Localizar contato correspondente no Google previamente
+            let matchingGoogle = googleMapByVVId.get(pessoa.id) || googleMap.get(normName);
+            if (!matchingGoogle) {
+                for (const f of fones) {
+                    const normPhone = normalizarTelefoneParaVV(f);
+                    if (normPhone && googleMapByPhone.has(normPhone)) {
+                        matchingGoogle = googleMapByPhone.get(normPhone);
+                        break;
+                    }
+                }
+            }
+            // Se for pessoa base e não estiver habilitado para sincronizar pessoas base, não envia para o Google a menos que já exista lá
+            if (ehBase && !sincronizarPessoasBase && !matchingGoogle) {
+                return;
+            }
             // Rede Familiar (relations)
             const relationsPayload = [];
             const seenParente = new Set();
@@ -1054,6 +1111,15 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     relationsPayload.push(mapearVinculoParaGoogleRelation(relTipo, nomeParente, rel.notes));
                 }
             });
+            // Critério para envio de cadastros sem telefone
+            const temTelefoneOuEmail = fones.length > 0 || emails.length > 0;
+            const temVinculos = relationsPayload.length > 0;
+            const podeEnviarSemTelefone = sincronizarSemTelefone && temVinculos;
+            // Se não tem telefone nem e-mail, e não pode enviar sem telefone, e não existe no Google: ignora
+            if (!temTelefoneOuEmail && !podeEnviarSemTelefone && !matchingGoogle) {
+                return;
+            }
+            const desejadoNome = gerarNomeDesejado(pessoa);
             const notes = gerarNotasParaGoogle(pessoa, relationsPayload);
             let street = "", city = "", region = "", postcode = "", extendedAddr = "";
             if (pessoa.endereco) {
@@ -1191,16 +1257,6 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             }
             if (relationsPayload.length > 0) {
                 personData.relations = relationsPayload;
-            }
-            let matchingGoogle = googleMapByVVId.get(pessoa.id) || googleMap.get(normName);
-            if (!matchingGoogle) {
-                for (const f of fones) {
-                    const normPhone = normalizarTelefoneParaVV(f);
-                    if (normPhone && googleMapByPhone.has(normPhone)) {
-                        matchingGoogle = googleMapByPhone.get(normPhone);
-                        break;
-                    }
-                }
             }
             if (!matchingGoogle) {
                 toCreateGoogle.push({ ...personData, _pessoa: pessoa });
@@ -1599,7 +1655,8 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         const familyRelations = [];
         const relsProcessados = new Set();
         pessoasDb.forEach(p => {
-            if (p.eh_pessoa_base || p.sincronizar_google === false)
+            const ehBase = Boolean(p.is_base || p.eh_pessoa_base);
+            if ((ehBase && !sincronizarPessoasBase) || p.sincronizar_google === false)
                 return;
             (p.relacionamentos || []).forEach((rel) => {
                 const relId = rel.relacionado_id || rel.related_customer_id;
@@ -1644,7 +1701,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             }
         });
         return { toCreateGoogle, toUpdateGoogle, toImportVV, toDeleteGoogle, toUploadPhoto, toImportPhotos, familyRelations };
-    }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis]);
+    }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis, sincronizarSemTelefone, sincronizarPessoasBase]);
     const toggleExpandCard = (resourceName) => {
         setExpandedCardIds(prev => {
             const copy = new Set(prev);
@@ -3159,7 +3216,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                                             ? "bg-emerald-500/10 border-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.15)]"
                                             : "bg-blue-500/10 border-blue-500/30 shadow-[0_0_15px_rgba(59,130,246,0.15)]"), children: !accessToken && modoApenasWhatsApp ? (_jsx(MessageCircle, { className: clsx("w-5 h-5 text-emerald-400", (isLoadingPessoasWpp || wppScanState.isScanning) && "animate-pulse") })) : (_jsx(RefreshCw, { className: clsx("w-5 h-5 text-blue-400", (isConnecting || isLoadingData) && "animate-spin") })) }), _jsxs("div", { children: [_jsx("h2", { className: "text-lg md:text-xl font-heading font-bold text-surface-light tracking-tight", children: !accessToken && modoApenasWhatsApp ? 'Central de Fotos — WhatsApp' : 'Sincronização Cósmica' }), _jsx("p", { className: "text-xs text-cosmic-light", children: !accessToken && modoApenasWhatsApp
                                                     ? 'Busca moderada de fotos de perfil via WhatsApp Web (sem login Google)'
-                                                    : 'Central de espelhamento e manutenção de contatos com o Google API' })] })] }), _jsxs("div", { className: "flex items-center gap-1.5", children: [_jsx("button", { type: "button", onClick: () => setIsMaximized(prev => !prev), className: "p-2 rounded-xl text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 transition-all cursor-pointer", title: isMaximized ? "Restaurar tamanho padrão" : "Maximizar gaveta", children: isMaximized ? _jsx(Minimize2, { className: "w-5 h-5" }) : _jsx(Maximize2, { className: "w-5 h-5" }) }), _jsx("button", { type: "button", disabled: isSyncing, onClick: onClose, className: "p-2 rounded-xl text-cosmic-light hover:text-red-400 hover:bg-red-400/10 transition-all disabled:opacity-50 cursor-pointer", title: "Fechar gaveta", children: _jsx(X, { className: "w-6 h-6" }) })] })] }), !isConfiguringClient && accessToken && (_jsxs("div", { className: "flex-1 flex flex-col md:flex-row overflow-hidden min-h-0", children: [_jsxs("div", { className: "w-full md:w-80 bg-cosmic-void/45 border-r border-cosmic-light/10 p-6 flex flex-col justify-between shrink-0 overflow-y-auto space-y-6", children: [_jsxs("div", { className: "space-y-6", children: [_jsxs("div", { className: "bg-blue-500/10 border border-blue-500/25 rounded-2xl p-4 flex items-center gap-3", children: [_jsx("div", { className: "w-2.5 h-2.5 bg-blue-500 rounded-full animate-pulse" }), _jsxs("div", { className: "text-xs", children: [_jsx("p", { className: "font-bold text-surface-light", children: "Conectado ao Google" }), _jsxs("p", { className: "text-cosmic-light mt-0.5 truncate max-w-[200px]", children: [googleContacts.length, " contatos encontrados"] })] })] }), _jsxs("div", { className: "space-y-3", children: [_jsxs(Button, { variant: "primary", onClick: handleSyncToGoogle, disabled: isSyncing || (selecionadosCreate.size === 0 && selecionadosUpdate.size === 0 && diff.toUploadPhoto.length === 0), className: "w-full py-3.5 shadow-neon-blue font-bold flex items-center justify-center gap-2 text-sm rounded-xl", children: [_jsx(Play, { className: "w-4 h-4 fill-current" }), " Enviar para o Google (", selecionadosCreate.size + selecionadosUpdate.size, ")"] }), _jsxs(Button, { variant: "secondary", onClick: handleImportToVV, disabled: isSyncing || selecionadosImport.size === 0, className: "w-full py-3.5 bg-et-green/10 text-et-green border-et-green/20 hover:bg-et-green/20 font-bold flex items-center justify-center gap-2 text-sm rounded-xl", children: [_jsx(Download, { className: "w-4 h-4" }), " Importar para Nave (", selecionadosImport.size, ")"] }), _jsxs("button", { onClick: () => carregarDados(accessToken), disabled: isSyncing, className: "w-full py-2 border border-cosmic-light/10 text-cosmic-light hover:text-surface-light text-xs font-bold rounded-xl flex items-center justify-center gap-2 bg-surface-dark/50 hover:bg-surface-dark/80 transition-colors disabled:opacity-50", children: [_jsx(RefreshCw, { className: "w-3.5 h-3.5" }), " Atualizar Leitura"] })] }), _jsxs("div", { className: "space-y-4 pt-4 border-t border-cosmic-light/10", children: [_jsx("h4", { className: "text-xs font-bold text-surface-light tracking-wider uppercase opacity-85", children: "Filtros & Op\u00E7\u00F5es" }), _jsxs("div", { className: "space-y-3.5", children: [_jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setUsarIconesStatus(!usarIconesStatus), children: [_jsx("input", { type: "checkbox", checked: usarIconesStatus, onChange: (e) => setUsarIconesStatus(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Injetar \u00EDcones de Status (\u2705 / \u274C)" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setAplicarEmojis(!aplicarEmojis), children: [_jsx("input", { type: "checkbox", checked: aplicarEmojis, onChange: (e) => setAplicarEmojis(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Injetar emojis das Etiquetas" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setForcarFoto(!forcarFoto), children: [_jsx("input", { type: "checkbox", checked: forcarFoto, onChange: (e) => setForcarFoto(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Sobrescrever fotos existentes" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setRemoverOrfaosGoogle(!removerOrfaosGoogle), children: [_jsx("input", { type: "checkbox", checked: removerOrfaosGoogle, onChange: (e) => setRemoverOrfaosGoogle(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none text-red-400", children: "Excluir \u00F3rf\u00E3os do Google" })] })] })] }), _jsxs("div", { className: "space-y-4 pt-4 border-t border-cosmic-light/10", children: [_jsx("h4", { className: "text-xs font-bold text-surface-light tracking-wider uppercase opacity-85", children: "Emojis por Etiqueta (Tags)" }), _jsx("p", { className: "text-[10px] text-cosmic-light leading-relaxed", children: "Associe emojis \u00E0s tags. Eles ser\u00E3o injetados nos nomes dos contatos sincronizados no Google." }), _jsx("div", { className: "space-y-2 max-h-48 overflow-y-auto border border-cosmic-light/10 rounded-2xl p-3 bg-cosmic-void/25 scrollbar-thin scrollbar-thumb-cosmic-light/10", children: todasTags.length === 0 ? (_jsx("p", { className: "text-[10px] text-cosmic-light/50 italic text-center", children: "Nenhuma tag cadastrada." })) : (todasTags.map(tag => (_jsxs("div", { className: "flex justify-between items-center gap-2 py-0.5", children: [_jsx("span", { className: "px-2 py-0.5 rounded text-[10px] font-bold text-surface-dark truncate max-w-[120px]", style: { backgroundColor: tag.cor || '#3BAA51' }, title: tag.nome, children: tag.nome }), _jsx("input", { type: "text", maxLength: 4, value: tagEmojis[tag.nome] || '', onChange: (e) => salvarEmojiTag(tag.nome, e.target.value), placeholder: "vazio", className: "w-12 bg-cosmic-void border border-cosmic-light/30 rounded-lg py-0.5 text-[10px] text-center text-surface-light focus:outline-none focus:border-blue-500 font-bold" })] }, tag.id)))) })] })] }), _jsx("div", { className: "pt-4 border-t border-cosmic-light/10 shrink-0", children: _jsxs("button", { onClick: () => setIsConfiguringClient(true), className: "text-xs text-cosmic-light hover:text-surface-light flex items-center gap-1.5 underline", children: [_jsx(Settings, { className: "w-4 h-4" }), " Alterar Client ID da API"] }) })] }), _jsxs("div", { className: "flex-1 flex flex-col overflow-hidden min-h-0 bg-surface-dark/20", children: [_jsxs("div", { className: "flex bg-cosmic-void/80 border-b border-cosmic-light/10 px-6 py-3 gap-2 shrink-0", children: [_jsxs("button", { onClick: () => setAbaAtiva('update'), className: clsx("px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2", abaAtiva === 'update'
+                                                    : 'Central de espelhamento e manutenção de contatos com o Google API' })] })] }), _jsxs("div", { className: "flex items-center gap-1.5", children: [_jsx("button", { type: "button", onClick: () => setIsMaximized(prev => !prev), className: "p-2 rounded-xl text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 transition-all cursor-pointer", title: isMaximized ? "Restaurar tamanho padrão" : "Maximizar gaveta", children: isMaximized ? _jsx(Minimize2, { className: "w-5 h-5" }) : _jsx(Maximize2, { className: "w-5 h-5" }) }), _jsx("button", { type: "button", disabled: isSyncing, onClick: onClose, className: "p-2 rounded-xl text-cosmic-light hover:text-red-400 hover:bg-red-400/10 transition-all disabled:opacity-50 cursor-pointer", title: "Fechar gaveta", children: _jsx(X, { className: "w-6 h-6" }) })] })] }), !isConfiguringClient && accessToken && (_jsxs("div", { className: "flex-1 flex flex-col md:flex-row overflow-hidden min-h-0", children: [_jsxs("div", { className: "w-full md:w-80 bg-cosmic-void/45 border-r border-cosmic-light/10 p-6 flex flex-col justify-between shrink-0 overflow-y-auto space-y-6", children: [_jsxs("div", { className: "space-y-6", children: [_jsxs("div", { className: "bg-blue-500/10 border border-blue-500/25 rounded-2xl p-4 flex items-center gap-3", children: [_jsx("div", { className: "w-2.5 h-2.5 bg-blue-500 rounded-full animate-pulse" }), _jsxs("div", { className: "text-xs", children: [_jsx("p", { className: "font-bold text-surface-light", children: "Conectado ao Google" }), _jsxs("p", { className: "text-cosmic-light mt-0.5 truncate max-w-[200px]", children: [googleContacts.length, " contatos encontrados"] })] })] }), _jsxs("div", { className: "space-y-3", children: [_jsxs(Button, { variant: "primary", onClick: handleSyncToGoogle, disabled: isSyncing || (selecionadosCreate.size === 0 && selecionadosUpdate.size === 0 && diff.toUploadPhoto.length === 0), className: "w-full py-3.5 shadow-neon-blue font-bold flex items-center justify-center gap-2 text-sm rounded-xl", children: [_jsx(Play, { className: "w-4 h-4 fill-current" }), " Enviar para o Google (", selecionadosCreate.size + selecionadosUpdate.size, ")"] }), _jsxs(Button, { variant: "secondary", onClick: handleImportToVV, disabled: isSyncing || selecionadosImport.size === 0, className: "w-full py-3.5 bg-et-green/10 text-et-green border-et-green/20 hover:bg-et-green/20 font-bold flex items-center justify-center gap-2 text-sm rounded-xl", children: [_jsx(Download, { className: "w-4 h-4" }), " Importar para Nave (", selecionadosImport.size, ")"] }), _jsxs("button", { onClick: () => carregarDados(accessToken), disabled: isSyncing, className: "w-full py-2 border border-cosmic-light/10 text-cosmic-light hover:text-surface-light text-xs font-bold rounded-xl flex items-center justify-center gap-2 bg-surface-dark/50 hover:bg-surface-dark/80 transition-colors disabled:opacity-50", children: [_jsx(RefreshCw, { className: "w-3.5 h-3.5" }), " Atualizar Leitura"] })] }), _jsxs("div", { className: "space-y-4 pt-4 border-t border-cosmic-light/10", children: [_jsx("h4", { className: "text-xs font-bold text-surface-light tracking-wider uppercase opacity-85", children: "Filtros & Op\u00E7\u00F5es" }), _jsxs("div", { className: "space-y-3.5", children: [_jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setUsarIconesStatus(!usarIconesStatus), children: [_jsx("input", { type: "checkbox", checked: usarIconesStatus, onChange: (e) => setUsarIconesStatus(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Injetar \u00EDcones de Status (\u2705 / \u274C)" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setAplicarEmojis(!aplicarEmojis), children: [_jsx("input", { type: "checkbox", checked: aplicarEmojis, onChange: (e) => setAplicarEmojis(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Injetar emojis das Etiquetas" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setForcarFoto(!forcarFoto), children: [_jsx("input", { type: "checkbox", checked: forcarFoto, onChange: (e) => setForcarFoto(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Sobrescrever fotos existentes" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => setRemoverOrfaosGoogle(!removerOrfaosGoogle), children: [_jsx("input", { type: "checkbox", checked: removerOrfaosGoogle, onChange: (e) => setRemoverOrfaosGoogle(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none text-red-400", children: "Excluir \u00F3rf\u00E3os do Google" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => handleToggleSincronizarSemTelefone(!sincronizarSemTelefone), children: [_jsx("input", { type: "checkbox", checked: sincronizarSemTelefone, onChange: (e) => handleToggleSincronizarSemTelefone(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Enviar cadastros sem telefone (com v\u00EDnculos)" })] }), _jsxs("label", { className: "flex gap-3 items-start cursor-pointer text-xs", onClick: () => handleToggleSincronizarPessoasBase(!sincronizarPessoasBase), children: [_jsx("input", { type: "checkbox", checked: sincronizarPessoasBase, onChange: (e) => handleToggleSincronizarPessoasBase(e.target.checked), className: "w-4 h-4 rounded bg-surface-dark border-cosmic-light/30 text-blue-500 focus:ring-blue-500 mt-0.5 shrink-0 cursor-pointer" }), _jsx("span", { className: "text-cosmic-light select-none", children: "Enviar pessoas base (\u00E1rvore geneal\u00F3gica)" })] })] })] }), _jsxs("div", { className: "space-y-4 pt-4 border-t border-cosmic-light/10", children: [_jsx("h4", { className: "text-xs font-bold text-surface-light tracking-wider uppercase opacity-85", children: "Emojis por Etiqueta (Tags)" }), _jsx("p", { className: "text-[10px] text-cosmic-light leading-relaxed", children: "Associe emojis \u00E0s tags. Eles ser\u00E3o injetados nos nomes dos contatos sincronizados no Google." }), _jsx("div", { className: "space-y-2 max-h-48 overflow-y-auto border border-cosmic-light/10 rounded-2xl p-3 bg-cosmic-void/25 scrollbar-thin scrollbar-thumb-cosmic-light/10", children: todasTags.length === 0 ? (_jsx("p", { className: "text-[10px] text-cosmic-light/50 italic text-center", children: "Nenhuma tag cadastrada." })) : (todasTags.map(tag => (_jsxs("div", { className: "flex justify-between items-center gap-2 py-0.5", children: [_jsx("span", { className: "px-2 py-0.5 rounded text-[10px] font-bold text-surface-dark truncate max-w-[120px]", style: { backgroundColor: tag.cor || '#3BAA51' }, title: tag.nome, children: tag.nome }), _jsx("input", { type: "text", maxLength: 4, value: tagEmojis[tag.nome] || '', onChange: (e) => salvarEmojiTag(tag.nome, e.target.value), placeholder: "vazio", className: "w-12 bg-cosmic-void border border-cosmic-light/30 rounded-lg py-0.5 text-[10px] text-center text-surface-light focus:outline-none focus:border-blue-500 font-bold" })] }, tag.id)))) })] })] }), _jsx("div", { className: "pt-4 border-t border-cosmic-light/10 shrink-0", children: _jsxs("button", { onClick: () => setIsConfiguringClient(true), className: "text-xs text-cosmic-light hover:text-surface-light flex items-center gap-1.5 underline", children: [_jsx(Settings, { className: "w-4 h-4" }), " Alterar Client ID da API"] }) })] }), _jsxs("div", { className: "flex-1 flex flex-col overflow-hidden min-h-0 bg-surface-dark/20", children: [_jsxs("div", { className: "flex bg-cosmic-void/80 border-b border-cosmic-light/10 px-6 py-3 gap-2 shrink-0", children: [_jsxs("button", { onClick: () => setAbaAtiva('update'), className: clsx("px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2", abaAtiva === 'update'
                                                     ? "bg-yellow-500/15 border border-yellow-500/25 text-yellow-300"
                                                     : "text-cosmic-light hover:bg-cosmic-void/60"), children: ["Divergentes (", diff.toUpdateGoogle.length, ")"] }), _jsxs("button", { onClick: () => setAbaAtiva('create'), className: clsx("px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2", abaAtiva === 'create'
                                                     ? "bg-blue-500/15 border border-blue-500/25 text-blue-300"

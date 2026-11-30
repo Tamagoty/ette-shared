@@ -5,6 +5,37 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.
 
 ---
 
+## [0.2.5] - 2026-11-30
+
+### 🚀 Correção de Status de Contato, Filtragem de Contatos Base e Sem Telefone (`GoogleContactsSyncDrawer`)
+
+Esta versão repara inconsistências no cálculo de ícones de status (`✅`/`❌`/`⚠️`), filtragem de contatos sem telefone e isolamento de contatos base (`is_base`/`eh_pessoa_base`) na sincronização com o Google Contacts.
+
+#### 1. Ícones de Status no Nome de Exibição (`gerarNomeDesejado`)
+- **Causa da divergência em massa corrigida:** Antes, a função verificava estritamente `pessoa.ativo ? " ✅" : " ❌"`. No PostaCanga a coluna é `is_active` e no Vai e Volta é `ativo`, fazendo com que clientes ativos caíssem sempre no `❌` e virassem divergentes.
+- **Restauração da lógica histórica oficial:**
+  - Checa se o contato possui telefone ativo cadastrado (`c.is_active !== false && Boolean(c.valor)` em telefone/celular/whatsapp, ou `celular_principal`/`telefone`/`whatsapp`).
+  - Se `pessoa.solicitou_remocao`: adiciona `⚠️`.
+  - Se `isAtivo && temTelefoneAtivo`: adiciona `✅`.
+  - Caso contrário (sem telefone ativo ou inativo): adiciona `❌`.
+
+#### 2. Normalização Universal de Pessoas Base e Status de Remoção
+- `normalizarRegistroPessoa` agora unifica:
+  - `is_base` e `eh_pessoa_base` (compatível com `customers` do PostaCanga e `pessoas` do Vai e Volta).
+  - `solicitou_remocao`: boolean normalizado.
+  - `ativo` e `is_active`: normalizados mutuamente.
+
+#### 3. Toggles de UI e Critérios de Filtragem no Diff
+- **Novos controles em "Filtros & Opções" no painel esquerdo:**
+  - `"Enviar cadastros sem telefone (com vínculos)"` (`sincronizarSemTelefone`, persistido em `localStorage`).
+  - `"Enviar pessoas base (árvore genealógica)"` (`sincronizarPessoasBase`, persistido em `localStorage`, padrão `false`).
+- **Filtragem inteligente no Diff:**
+  - Pessoas base (`is_base`/`eh_pessoa_base`) não são mais enviadas ao Google Contacts como novos cadastros a menos que o toggle `sincronizarPessoasBase` esteja ativado ou o contato já exista no Google.
+  - Cadastros sem telefone nem e-mail não são mais enviados como novos contatos caso não possuam vínculos com a opção `sincronizarSemTelefone` ativada.
+  - Contatos base também respeitam o filtro na árvore de relações familiares (`familyRelations`).
+
+---
+
 ## [0.2.4] - 2026-11-30
 
 ### 🚀 Melhorias de Compatibilidade e Correções na Gaveta Sync (`GoogleContactsSyncDrawer`)
