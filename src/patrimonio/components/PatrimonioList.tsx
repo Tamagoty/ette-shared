@@ -4,7 +4,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search,
   Plus,
-  Filter,
   QrCode,
   Eye,
   Edit2,
@@ -18,7 +17,6 @@ import {
   Box,
   MapPin,
   User,
-  TrendingDown,
   ClipboardCheck,
   CheckCircle2,
   AlertTriangle,
@@ -26,7 +24,6 @@ import {
 } from 'lucide-react';
 import type { 
   PatrimonioBem, 
-  PatrimonioCategoriaId, 
   PatrimonioStatus 
 } from '../types/index.js';
 import { calcularDepreciacao } from '../engine/depreciacaoEngine.js';
@@ -69,7 +66,7 @@ export const PatrimonioList: React.FC<PatrimonioListProps> = ({
 }) => {
   const [busca, setBusca] = useState('');
   const [categoriaAtiva, setCategoriaAtiva] = useState<string>('todos');
-  const [statusAtivo, setStatusAtivo] = useState<string>('todos');
+  const [statusAtivo] = useState<string>('todos');
 
   const categoriasMenu = [
     { id: 'todos', label: 'Todos os Ativos', icone: Box },

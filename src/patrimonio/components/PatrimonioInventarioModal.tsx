@@ -7,10 +7,8 @@ import {
   Search, 
   CheckCircle2, 
   AlertTriangle, 
-  MapPin, 
   Check, 
-  Box,
-  Building2 
+  Box 
 } from 'lucide-react';
 import type { 
   PatrimonioBem, 

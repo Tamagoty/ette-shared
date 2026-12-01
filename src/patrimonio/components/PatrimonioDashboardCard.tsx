@@ -5,8 +5,6 @@ import {
   Building2, 
   DollarSign, 
   TrendingDown, 
-  Wrench, 
-  CheckCircle2, 
   Boxes 
 } from 'lucide-react';
 import type { PatrimonioBem } from '../types/index.js';

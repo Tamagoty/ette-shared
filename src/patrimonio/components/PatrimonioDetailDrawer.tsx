@@ -4,27 +4,18 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
   Building2,
-  Calendar,
   DollarSign,
-  TrendingDown,
   Wrench,
   QrCode,
   MapPin,
-  User,
   ShieldCheck,
   FileText,
   Clock,
   ArrowRight,
-  Plus,
-  Sparkles,
-  ExternalLink,
-  ChevronDown,
-  ChevronUp
+  Plus
 } from 'lucide-react';
 import type { 
-  PatrimonioBem, 
-  PatrimonioManutencao, 
-  PatrimonioMovimentacao 
+  PatrimonioBem 
 } from '../types/index.js';
 import { 
   calcularDepreciacao, 

@@ -1,7 +1,7 @@
 // src/patrimonio/components/PatrimonioEtiquetaModal.tsx
 import React, { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Printer, QrCode, Shield, Copy, Check } from 'lucide-react';
+import { X, Printer, QrCode, Copy, Check } from 'lucide-react';
 import type { PatrimonioBem } from '../types/index.js';
 
 export interface PatrimonioEtiquetaModalProps {

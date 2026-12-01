@@ -17,7 +17,7 @@ export const CategoriaIcones = {
 export const PatrimonioList = ({ bens, isLoading = false, onNovoBem, onVisualizarBem, onEditarBem, onExcluirBem, onImprimirEtiqueta, onAbrirInventario, onAbrirRelatorio, className = '', }) => {
     const [busca, setBusca] = useState('');
     const [categoriaAtiva, setCategoriaAtiva] = useState('todos');
-    const [statusAtivo, setStatusAtivo] = useState('todos');
+    const [statusAtivo] = useState('todos');
     const categoriasMenu = [
         { id: 'todos', label: 'Todos os Ativos', icone: Box },
         { id: 'solar', label: 'Energia Solar', icone: Sun },

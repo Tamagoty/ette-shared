@@ -7,10 +7,6 @@ import {
   FileSpreadsheet, 
   Search, 
   FileText, 
-  Building2, 
-  CheckSquare, 
-  DollarSign, 
-  Box,
   LayoutTemplate
 } from 'lucide-react';
 import type { 

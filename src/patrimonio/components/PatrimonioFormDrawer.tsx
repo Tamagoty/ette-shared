@@ -9,17 +9,13 @@ import {
   Laptop, 
   Truck, 
   Wrench, 
-  Armchair, 
-  Box,
   MapPin,
-  Calendar,
   DollarSign,
   FileText,
   Camera,
   Upload,
   Trash2,
   Link as LinkIcon,
-  ShieldCheck,
   Tag
 } from 'lucide-react';
 import type { 
