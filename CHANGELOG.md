@@ -5,6 +5,41 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.
 
 ---
 
+## [0.3.0] - 2026-11-30
+
+### 🏢 Novo Módulo de Patrimônio & Ativo Imobilizado (`@ette/shared/patrimonio`)
+
+Adicionado módulo universal para gestão de patrimônio empresarial, bens móveis, imóveis, tecnologia, placas solares, veículos e maquinários.
+
+#### 1. Modelagem SQL Autocontida (`src/patrimonio/sql/001_schema_patrimonio.sql`)
+- Categorias padronizadas com parâmetros de vida útil e taxas fiscais da Receita Federal / CPC 27.
+- Hierarquia de locais físicos e filiais (`patrimonio_locais`).
+- Tabela de bens com tombamento único, rastreio por QR Code e atributos dinâmicos flexíveis via `JSONB` (`patrimonio_bens`).
+- Rastreamento de histórico de transferências de custódia e setor (`patrimonio_movimentacoes`).
+- Manutenções preventivas, corretivas e melhorias capitalizáveis Capex/Opex (`patrimonio_manutencoes`).
+- Módulo de auditoria e campanhas de conferência física de inventário (`patrimonio_inventarios`).
+
+#### 2. Motor de Depreciação Contábil & Gerencial (`depreciacaoEngine.ts`)
+- Cálculo automático de depreciação mensal por quotas constantes (linear).
+- Atualização em tempo real de Valor Contábil Líquido (VCL / Net Book Value).
+- Projeção mês a mês de depreciação futura.
+- Simulação contábil de reformas e investimentos que agregam valor ao ativo (Capex).
+
+#### 3. Componentes Visuais Prontos (React 19 + Tailwind CSS)
+- `PatrimonioDashboardCard`: Balanço financeiro com Total Investido, VCL, Depreciação Acumulada e Ativos em Operação.
+- `PatrimonioList`: Grid responsivo de ativos com filtros por categoria, status, busca e badges contábeis.
+- `PatrimonioFormDrawer`: Gaveta de cadastro em fluxo único contínuo (single screen) em tela ampla, organizada em cards temáticos (identificação, localização, especificações dinâmicas por categoria e depreciação CPC 27). Inclui seletor de Avatar com compressão nativa Canvas, upload direto para Supabase Storage (bucket `avatars`) e limpeza automática de imagens órfãs/substituídas.
+- `PatrimonioDetailDrawer`: Ficha completa do bem (dossiê) com balanço contábil, histórico de manutenções, transferências e projeção de depreciação futura.
+- `PatrimonioEtiquetaModal`: Geração de plaqueta patrimonial adesiva / térmica com QR Code para impressão direta.
+- `PatrimonioInventarioModal`: Ferramenta para conferência de inventário e bipagem com verificação de divergências.
+- `PatrimonioRelatorioModal`: Relatório patrimonial oficial A4 com suporte a orientação Paisagem/Retrato, impressão limpa e isolada via iframe oculto (sem barras de rolagem ou sobreposições) e exportação em formato CSV.
+
+#### 4. Documentação & Storage Idempotente
+- `src/patrimonio/sql/001_schema_patrimonio.sql`: Provisionamento automático das 7 tabelas e do bucket de armazenamento `avatars` com políticas RLS idempotentes.
+- `src/patrimonio/README.md`: Guia completo de integração para novos projetos e desenvolvedores do ecossistema Ettê.
+
+---
+
 ## [0.2.5] - 2026-11-30
 
 ### 🚀 Correção de Status de Contato, Filtragem de Contatos Base e Sem Telefone (`GoogleContactsSyncDrawer`)
