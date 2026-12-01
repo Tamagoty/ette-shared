@@ -75,6 +75,12 @@ export interface GoogleContactsSyncDrawerProps {
   tabelaPessoas?: string;        // default: 'pessoas'
   tabelaConfiguracoes?: string;  // default: 'configuracoes'
   storageBucket?: string;        // default: 'avatars'
+  /**
+   * Quando `true`, inclui o ícone/emoji da tag no nome do marcador/grupo criado e buscado
+   * no Google Contacts (ex: `"VIP ⭐"` em vez de `"VIP"`).
+   * Padrão: `false` (mantém compatibilidade com apps que usam apenas o nome da tag no marcador).
+   */
+  incluirIconeNasTagsGoogle?: boolean;
   exportarDados: (...args: any[]) => Promise<{ data: any[] | null; error: any }>;
   buscarRelacionamentos?: (...args: any[]) => Promise<{ data: any[] | null; error: any }>;
   listarTags?: (...args: any[]) => Promise<{ data: any[] | null; error: any }>;
@@ -251,6 +257,7 @@ export default function GoogleContactsSyncDrawer({
   tabelaPessoas = 'pessoas',
   tabelaConfiguracoes = 'configuracoes',
   storageBucket = 'avatars',
+  incluirIconeNasTagsGoogle = false,
   exportarDados,
   buscarRelacionamentos,
   listarTags,
@@ -1051,6 +1058,24 @@ export default function GoogleContactsSyncDrawer({
     }
   }
 
+  const obterNomeGrupoTag = useCallback((tag: any): string => {
+    const rawName = String(tag?.nome || tag?.name || '').trim();
+    if (!rawName) return '';
+    if (!incluirIconeNasTagsGoogle) return rawName;
+
+    let icon = String(tag?.icon || tag?.icone || '').trim();
+    if (!icon) {
+      const dbTagObj = todasTags.find(
+        (x: any) => String(x.nome || x.name || '').toLowerCase().trim() === rawName.toLowerCase()
+      );
+      icon = String(dbTagObj?.icon || dbTagObj?.icone || '').trim();
+    }
+
+    if (!icon) return rawName;
+    if (rawName.endsWith(icon)) return rawName;
+    return `${rawName} ${icon}`;
+  }, [incluirIconeNasTagsGoogle, todasTags]);
+
   const gerarNomeDesejado = (pessoa: any) => {
     let nome = limparCheckmark(pessoa.nome || pessoa.full_name || "");
 
@@ -1194,13 +1219,20 @@ export default function GoogleContactsSyncDrawer({
       return acc;
     }, {} as Record<string, string>);
 
-    // Identificar exclusivamente os grupos gerenciados pelo V&V para não interferir em etiquetas de outros apps (ex: 👽 bolETzão)
+    // Identificar exclusivamente os grupos gerenciados pelo app para não interferir em etiquetas de outros apps (ex: 👽 bolETzão)
     const vvManagedGroupIds = new Set<string>();
     if (appGroupId) vvManagedGroupIds.add(appGroupId);
     todasTags.forEach((t: any) => {
-      if (!t.nome) return;
-      const gRes = googleGroupsLower[t.nome.toLowerCase().trim()];
+      const desiredName = obterNomeGrupoTag(t);
+      if (!desiredName) return;
+      const gRes = googleGroupsLower[desiredName.toLowerCase().trim()];
       if (gRes) vvManagedGroupIds.add(gRes);
+      if (incluirIconeNasTagsGoogle) {
+        const plainName = String(t.nome || t.name || '').toLowerCase().trim();
+        if (plainName && googleGroupsLower[plainName]) {
+          vvManagedGroupIds.add(googleGroupsLower[plainName]);
+        }
+      }
     });
 
     // 1. Banco de Dados -> Google
@@ -1347,9 +1379,9 @@ export default function GoogleContactsSyncDrawer({
       }
       const tags = pessoa.tags || [];
       tags.forEach((t: any) => {
-        const tName = t.nome || t.name;
-        if (!tName) return;
-        const groupResourceName = googleGroupsLower[tName.toLowerCase().trim()];
+        const desiredName = obterNomeGrupoTag(t);
+        if (!desiredName) return;
+        const groupResourceName = googleGroupsLower[desiredName.toLowerCase().trim()];
         if (groupResourceName) {
           membershipsPayload.push({ contactGroupMembership: { contactGroupResourceName: groupResourceName } });
         }
@@ -1445,19 +1477,24 @@ export default function GoogleContactsSyncDrawer({
         const desejadosGroupIds = new Set<string>();
         if (appGroupId) desejadosGroupIds.add(appGroupId);
         tags.forEach((t: any) => {
-          const tName = t.nome || t.name;
-          if (!tName) return;
-          const groupResourceName = googleGroupsLower[tName.toLowerCase().trim()];
+          const desiredName = obterNomeGrupoTag(t);
+          if (!desiredName) return;
+          const groupResourceName = googleGroupsLower[desiredName.toLowerCase().trim()];
           if (groupResourceName) desejadosGroupIds.add(groupResourceName);
         });
 
         const gGroupIds = matchingGoogle.group_ids || [];
-        const tagsDiferentes = [...desejadosGroupIds].some(gId => !gGroupIds.includes(gId)) || 
+        const algumaTagAusenteNoGoogle = tags.some((t: any) => {
+          const desiredName = obterNomeGrupoTag(t);
+          return Boolean(desiredName) && !googleGroupsLower[desiredName.toLowerCase().trim()];
+        });
+        const tagsDiferentes = algumaTagAusenteNoGoogle ||
+                               [...desejadosGroupIds].some(gId => !gGroupIds.includes(gId)) || 
                                gGroupIds.some(gId => vvManagedGroupIds.has(gId) && !desejadosGroupIds.has(gId));
 
         if (tagsDiferentes) {
           precisaUpdate = true;
-          const vvTagNames = [groupName, ...tags.map((t: any) => t.nome || t.name).filter(Boolean)];
+          const vvTagNames = [groupName, ...tags.map((t: any) => obterNomeGrupoTag(t)).filter(Boolean)];
           const googleTagNames: string[] = [];
           gGroupIds.forEach(gId => {
             const entry = Object.entries(googleGroups).find(([_, resName]) => resName === gId);
@@ -1915,7 +1952,7 @@ export default function GoogleContactsSyncDrawer({
     });
 
     return { toCreateGoogle, toUpdateGoogle, toImportVV, toDeleteGoogle, toUploadPhoto, toImportPhotos, familyRelations };
-  }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis, sincronizarSemTelefone, sincronizarPessoasBase]);
+  }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis, sincronizarSemTelefone, sincronizarPessoasBase, obterNomeGrupoTag, incluirIconeNasTagsGoogle]);
 
   const toggleExpandCard = (resourceName: string) => {
     setExpandedCardIds(prev => {
@@ -2011,7 +2048,11 @@ export default function GoogleContactsSyncDrawer({
       c.group_ids.forEach((gId: string) => {
         const gNameLower = googleGroupsLower[gId];
         if (gNameLower) {
-          const matchTag = todasTags.find(t => t.nome?.toLowerCase().trim() === gNameLower);
+          const matchTag = todasTags.find(t => {
+            const nomePuro = String(t.nome || t.name || '').toLowerCase().trim();
+            const nomeComIcone = obterNomeGrupoTag(t).toLowerCase().trim();
+            return nomeComIcone === gNameLower || nomePuro === gNameLower;
+          });
           if (matchTag && !tagIds.includes(matchTag.id)) {
             tagIds.push(matchTag.id);
           }
@@ -2162,19 +2203,25 @@ export default function GoogleContactsSyncDrawer({
     const vvManagedGroupIds = new Set<string>();
     if (appGroupId) vvManagedGroupIds.add(appGroupId);
     todasTags.forEach((t: any) => {
-      const tName = t.nome || t.name;
-      if (!tName) return;
-      const groupResourceName = activeGroupsMapLower[tName.toLowerCase().trim()];
+      const desiredName = obterNomeGrupoTag(t);
+      if (!desiredName) return;
+      const groupResourceName = activeGroupsMapLower[desiredName.toLowerCase().trim()];
       if (groupResourceName) vvManagedGroupIds.add(groupResourceName);
+      if (incluirIconeNasTagsGoogle) {
+        const plainName = String(t.nome || t.name || '').toLowerCase().trim();
+        if (plainName && activeGroupsMapLower[plainName]) {
+          vvManagedGroupIds.add(activeGroupsMapLower[plainName]);
+        }
+      }
     });
 
     const desejadosGroupIds = new Set<string>();
     if (appGroupId) desejadosGroupIds.add(appGroupId);
     const tags = pessoa.tags || [];
     tags.forEach((t: any) => {
-      const tName = t.nome || t.name;
-      if (!tName) return;
-      const groupResourceName = activeGroupsMapLower[tName.toLowerCase().trim()];
+      const desiredName = obterNomeGrupoTag(t);
+      if (!desiredName) return;
+      const groupResourceName = activeGroupsMapLower[desiredName.toLowerCase().trim()];
       if (groupResourceName) {
         desejadosGroupIds.add(groupResourceName);
         vvManagedGroupIds.add(groupResourceName);
@@ -3276,8 +3323,8 @@ export default function GoogleContactsSyncDrawer({
 
     let etiquetasAlteradas = false;
     for (const tag of todasTags) {
-      if (!tag.nome) continue;
-      const cleanTagName = tag.nome.trim();
+      const cleanTagName = obterNomeGrupoTag(tag);
+      if (!cleanTagName) continue;
       const lowerTagName = cleanTagName.toLowerCase();
       
       let resourceName = tMapKeysLower[lowerTagName];
@@ -3435,9 +3482,10 @@ export default function GoogleContactsSyncDrawer({
       let etiquetasAlteradas = false;
 
       for (const t of tagsDoTripulante) {
-        if (!t.nome) continue;
-        const lower = t.nome.toLowerCase().trim();
-        if (!tMap[t.nome] && !Object.keys(tMap).some(k => k.toLowerCase().trim() === lower)) {
+        const cleanTagName = obterNomeGrupoTag(t);
+        if (!cleanTagName) continue;
+        const lower = cleanTagName.toLowerCase();
+        if (!tMap[cleanTagName] && !Object.keys(tMap).some(k => k.toLowerCase().trim() === lower)) {
           try {
             const resGrp = await fetch("https://people.googleapis.com/v1/contactGroups", {
               method: "POST",
@@ -3445,11 +3493,11 @@ export default function GoogleContactsSyncDrawer({
                 Authorization: `Bearer ${accessToken}`,
                 "Content-Type": "application/json"
               },
-              body: JSON.stringify({ contactGroup: { name: t.nome } })
+              body: JSON.stringify({ contactGroup: { name: cleanTagName } })
             });
             if (resGrp.ok) {
               const dataGrp = await resGrp.json();
-              tMap[t.nome] = dataGrp.resourceName;
+              tMap[cleanTagName] = dataGrp.resourceName;
               etiquetasAlteradas = true;
             }
           } catch (e) {

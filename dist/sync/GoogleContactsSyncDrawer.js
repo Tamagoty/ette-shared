@@ -154,7 +154,7 @@ const mapGoogleToPessoaPayload = (g) => {
         tags: []
     };
 };
-export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = () => { }, supabase, appName = 'Vai e Volta', groupName = 'V&V', entityLabel = 'Tripulante', appIdKey = 'VV_ID', tabelaPessoas = 'pessoas', tabelaConfiguracoes = 'configuracoes', storageBucket = 'avatars', exportarDados, buscarRelacionamentos, listarTags, getAvatarUrl, atualizarFotoPerfil, adicionarRelacionamento, salvarPessoaCompleta, renderFormDrawer, }) {
+export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = () => { }, supabase, appName = 'Vai e Volta', groupName = 'V&V', entityLabel = 'Tripulante', appIdKey = 'VV_ID', tabelaPessoas = 'pessoas', tabelaConfiguracoes = 'configuracoes', storageBucket = 'avatars', incluirIconeNasTagsGoogle = false, exportarDados, buscarRelacionamentos, listarTags, getAvatarUrl, atualizarFotoPerfil, adicionarRelacionamento, salvarPessoaCompleta, renderFormDrawer, }) {
     const resolveAvatar = useCallback((path) => {
         if (!path)
             return null;
@@ -906,6 +906,23 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             setIsLoadingData(false);
         }
     }
+    const obterNomeGrupoTag = useCallback((tag) => {
+        const rawName = String(tag?.nome || tag?.name || '').trim();
+        if (!rawName)
+            return '';
+        if (!incluirIconeNasTagsGoogle)
+            return rawName;
+        let icon = String(tag?.icon || tag?.icone || '').trim();
+        if (!icon) {
+            const dbTagObj = todasTags.find((x) => String(x.nome || x.name || '').toLowerCase().trim() === rawName.toLowerCase());
+            icon = String(dbTagObj?.icon || dbTagObj?.icone || '').trim();
+        }
+        if (!icon)
+            return rawName;
+        if (rawName.endsWith(icon))
+            return rawName;
+        return `${rawName} ${icon}`;
+    }, [incluirIconeNasTagsGoogle, todasTags]);
     const gerarNomeDesejado = (pessoa) => {
         let nome = limparCheckmark(pessoa.nome || pessoa.full_name || "");
         if (aplicarEmojis) {
@@ -1032,16 +1049,23 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             acc[key.toLowerCase().trim()] = googleGroups[key];
             return acc;
         }, {});
-        // Identificar exclusivamente os grupos gerenciados pelo V&V para não interferir em etiquetas de outros apps (ex: 👽 bolETzão)
+        // Identificar exclusivamente os grupos gerenciados pelo app para não interferir em etiquetas de outros apps (ex: 👽 bolETzão)
         const vvManagedGroupIds = new Set();
         if (appGroupId)
             vvManagedGroupIds.add(appGroupId);
         todasTags.forEach((t) => {
-            if (!t.nome)
+            const desiredName = obterNomeGrupoTag(t);
+            if (!desiredName)
                 return;
-            const gRes = googleGroupsLower[t.nome.toLowerCase().trim()];
+            const gRes = googleGroupsLower[desiredName.toLowerCase().trim()];
             if (gRes)
                 vvManagedGroupIds.add(gRes);
+            if (incluirIconeNasTagsGoogle) {
+                const plainName = String(t.nome || t.name || '').toLowerCase().trim();
+                if (plainName && googleGroupsLower[plainName]) {
+                    vvManagedGroupIds.add(googleGroupsLower[plainName]);
+                }
+            }
         });
         // 1. Banco de Dados -> Google
         pessoasDb.forEach(pessoa => {
@@ -1176,10 +1200,10 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             }
             const tags = pessoa.tags || [];
             tags.forEach((t) => {
-                const tName = t.nome || t.name;
-                if (!tName)
+                const desiredName = obterNomeGrupoTag(t);
+                if (!desiredName)
                     return;
-                const groupResourceName = googleGroupsLower[tName.toLowerCase().trim()];
+                const groupResourceName = googleGroupsLower[desiredName.toLowerCase().trim()];
                 if (groupResourceName) {
                     membershipsPayload.push({ contactGroupMembership: { contactGroupResourceName: groupResourceName } });
                 }
@@ -1269,19 +1293,24 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                 if (appGroupId)
                     desejadosGroupIds.add(appGroupId);
                 tags.forEach((t) => {
-                    const tName = t.nome || t.name;
-                    if (!tName)
+                    const desiredName = obterNomeGrupoTag(t);
+                    if (!desiredName)
                         return;
-                    const groupResourceName = googleGroupsLower[tName.toLowerCase().trim()];
+                    const groupResourceName = googleGroupsLower[desiredName.toLowerCase().trim()];
                     if (groupResourceName)
                         desejadosGroupIds.add(groupResourceName);
                 });
                 const gGroupIds = matchingGoogle.group_ids || [];
-                const tagsDiferentes = [...desejadosGroupIds].some(gId => !gGroupIds.includes(gId)) ||
+                const algumaTagAusenteNoGoogle = tags.some((t) => {
+                    const desiredName = obterNomeGrupoTag(t);
+                    return Boolean(desiredName) && !googleGroupsLower[desiredName.toLowerCase().trim()];
+                });
+                const tagsDiferentes = algumaTagAusenteNoGoogle ||
+                    [...desejadosGroupIds].some(gId => !gGroupIds.includes(gId)) ||
                     gGroupIds.some(gId => vvManagedGroupIds.has(gId) && !desejadosGroupIds.has(gId));
                 if (tagsDiferentes) {
                     precisaUpdate = true;
-                    const vvTagNames = [groupName, ...tags.map((t) => t.nome || t.name).filter(Boolean)];
+                    const vvTagNames = [groupName, ...tags.map((t) => obterNomeGrupoTag(t)).filter(Boolean)];
                     const googleTagNames = [];
                     gGroupIds.forEach(gId => {
                         const entry = Object.entries(googleGroups).find(([_, resName]) => resName === gId);
@@ -1701,7 +1730,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             }
         });
         return { toCreateGoogle, toUpdateGoogle, toImportVV, toDeleteGoogle, toUploadPhoto, toImportPhotos, familyRelations };
-    }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis, sincronizarSemTelefone, sincronizarPessoasBase]);
+    }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis, sincronizarSemTelefone, sincronizarPessoasBase, obterNomeGrupoTag, incluirIconeNasTagsGoogle]);
     const toggleExpandCard = (resourceName) => {
         setExpandedCardIds(prev => {
             const copy = new Set(prev);
@@ -1795,7 +1824,11 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             c.group_ids.forEach((gId) => {
                 const gNameLower = googleGroupsLower[gId];
                 if (gNameLower) {
-                    const matchTag = todasTags.find(t => t.nome?.toLowerCase().trim() === gNameLower);
+                    const matchTag = todasTags.find(t => {
+                        const nomePuro = String(t.nome || t.name || '').toLowerCase().trim();
+                        const nomeComIcone = obterNomeGrupoTag(t).toLowerCase().trim();
+                        return nomeComIcone === gNameLower || nomePuro === gNameLower;
+                    });
                     if (matchTag && !tagIds.includes(matchTag.id)) {
                         tagIds.push(matchTag.id);
                     }
@@ -1933,22 +1966,28 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         if (appGroupId)
             vvManagedGroupIds.add(appGroupId);
         todasTags.forEach((t) => {
-            const tName = t.nome || t.name;
-            if (!tName)
+            const desiredName = obterNomeGrupoTag(t);
+            if (!desiredName)
                 return;
-            const groupResourceName = activeGroupsMapLower[tName.toLowerCase().trim()];
+            const groupResourceName = activeGroupsMapLower[desiredName.toLowerCase().trim()];
             if (groupResourceName)
                 vvManagedGroupIds.add(groupResourceName);
+            if (incluirIconeNasTagsGoogle) {
+                const plainName = String(t.nome || t.name || '').toLowerCase().trim();
+                if (plainName && activeGroupsMapLower[plainName]) {
+                    vvManagedGroupIds.add(activeGroupsMapLower[plainName]);
+                }
+            }
         });
         const desejadosGroupIds = new Set();
         if (appGroupId)
             desejadosGroupIds.add(appGroupId);
         const tags = pessoa.tags || [];
         tags.forEach((t) => {
-            const tName = t.nome || t.name;
-            if (!tName)
+            const desiredName = obterNomeGrupoTag(t);
+            if (!desiredName)
                 return;
-            const groupResourceName = activeGroupsMapLower[tName.toLowerCase().trim()];
+            const groupResourceName = activeGroupsMapLower[desiredName.toLowerCase().trim()];
             if (groupResourceName) {
                 desejadosGroupIds.add(groupResourceName);
                 vvManagedGroupIds.add(groupResourceName);
@@ -2949,9 +2988,9 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         }, {});
         let etiquetasAlteradas = false;
         for (const tag of todasTags) {
-            if (!tag.nome)
+            const cleanTagName = obterNomeGrupoTag(tag);
+            if (!cleanTagName)
                 continue;
-            const cleanTagName = tag.nome.trim();
             const lowerTagName = cleanTagName.toLowerCase();
             let resourceName = tMapKeysLower[lowerTagName];
             if (!resourceName) {
@@ -3101,10 +3140,11 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
             const tMap = { ...googleGroups };
             let etiquetasAlteradas = false;
             for (const t of tagsDoTripulante) {
-                if (!t.nome)
+                const cleanTagName = obterNomeGrupoTag(t);
+                if (!cleanTagName)
                     continue;
-                const lower = t.nome.toLowerCase().trim();
-                if (!tMap[t.nome] && !Object.keys(tMap).some(k => k.toLowerCase().trim() === lower)) {
+                const lower = cleanTagName.toLowerCase();
+                if (!tMap[cleanTagName] && !Object.keys(tMap).some(k => k.toLowerCase().trim() === lower)) {
                     try {
                         const resGrp = await fetch("https://people.googleapis.com/v1/contactGroups", {
                             method: "POST",
@@ -3112,11 +3152,11 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                                 Authorization: `Bearer ${accessToken}`,
                                 "Content-Type": "application/json"
                             },
-                            body: JSON.stringify({ contactGroup: { name: t.nome } })
+                            body: JSON.stringify({ contactGroup: { name: cleanTagName } })
                         });
                         if (resGrp.ok) {
                             const dataGrp = await resGrp.json();
-                            tMap[t.nome] = dataGrp.resourceName;
+                            tMap[cleanTagName] = dataGrp.resourceName;
                             etiquetasAlteradas = true;
                         }
                     }

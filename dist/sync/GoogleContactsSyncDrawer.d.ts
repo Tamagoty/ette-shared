@@ -11,6 +11,12 @@ export interface GoogleContactsSyncDrawerProps {
     tabelaPessoas?: string;
     tabelaConfiguracoes?: string;
     storageBucket?: string;
+    /**
+     * Quando `true`, inclui o ícone/emoji da tag no nome do marcador/grupo criado e buscado
+     * no Google Contacts (ex: `"VIP ⭐"` em vez de `"VIP"`).
+     * Padrão: `false` (mantém compatibilidade com apps que usam apenas o nome da tag no marcador).
+     */
+    incluirIconeNasTagsGoogle?: boolean;
     exportarDados: (...args: any[]) => Promise<{
         data: any[] | null;
         error: any;
@@ -45,5 +51,5 @@ export interface GoogleContactsSyncDrawerProps {
 export declare const DEFAULT_TAG_EMOJIS: Record<string, string>;
 export declare const isPhoneType: (tipo: string | null | undefined) => boolean;
 export declare const isEmailType: (tipo: string | null | undefined) => boolean;
-export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess, supabase, appName, groupName, entityLabel, appIdKey, tabelaPessoas, tabelaConfiguracoes, storageBucket, exportarDados, buscarRelacionamentos, listarTags, getAvatarUrl, atualizarFotoPerfil, adicionarRelacionamento, salvarPessoaCompleta, renderFormDrawer, }: GoogleContactsSyncDrawerProps): React.JSX.Element | null;
+export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess, supabase, appName, groupName, entityLabel, appIdKey, tabelaPessoas, tabelaConfiguracoes, storageBucket, incluirIconeNasTagsGoogle, exportarDados, buscarRelacionamentos, listarTags, getAvatarUrl, atualizarFotoPerfil, adicionarRelacionamento, salvarPessoaCompleta, renderFormDrawer, }: GoogleContactsSyncDrawerProps): React.JSX.Element | null;
 //# sourceMappingURL=GoogleContactsSyncDrawer.d.ts.map

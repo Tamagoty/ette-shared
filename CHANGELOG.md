@@ -5,6 +5,22 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.
 
 ---
 
+## [0.3.1] - 2026-12-01
+
+### 🏷️ Suporte Opcional a Ícones nos Marcadores/Grupos de Tags do Google Contacts (`GoogleContactsSyncDrawer`)
+
+- **Nova prop opcional `incluirIconeNasTagsGoogle?: boolean` (padrão: `false`)**:
+  - Permite que a aplicação consumidora opte por incluir o ícone/emoji configurado na tag (`icon` ou `icone`) no nome do marcador/grupo criado e sincronizado no Google Contacts (ex: `"VIP ⭐"` em vez de `"VIP"`).
+  - Por padrão (`false`), mantém o comportamento anterior de usar apenas o nome puro da tag no grupo do Google, garantindo total retrocompatibilidade com outros sistemas do ecossistema (como Vai e Volta).
+  - Aplicado de forma consistente em todo o ciclo de sincronização:
+    - Criação de marcadores em lote (`handleSincronizar`) e individual (`handleCriarContatoIndividual`).
+    - Detecção de divergências de marcadores no Diff (incluindo detecção de tags ainda não criadas no Google e reconhecimento de eventuais grupos antigos sem ícone para migração automática).
+    - Montagem de `memberships` ao criar ou atualizar contatos (`construirPayloadContact`).
+    - Match reverso de etiquetas na importação de contatos do Google para o sistema (`handleStartEditImport`).
+- **Documentação:** Adicionado guia do módulo em `src/sync/README.md` documentando as props e o uso da opção `incluirIconeNasTagsGoogle`.
+
+---
+
 ## [0.3.0] - 2026-11-30
 
 ### 🏢 Novo Módulo de Patrimônio & Ativo Imobilizado (`@ette/shared/patrimonio`)
