@@ -5,6 +5,63 @@ export type MetodoDepreciacao = 'linear' | 'horas_uso' | 'nao_deprecia';
 export type MotivoBaixa = 'venda' | 'sucata' | 'doacao' | 'perda' | 'roubo' | 'outro';
 export type TipoMovimentacao = 'transferencia_local' | 'troca_responsavel' | 'mudanca_status' | 'baixa' | 'ativacao';
 export type TipoManutencao = 'preventiva' | 'corretiva' | 'melhoria_capitalizavel' | 'revisao' | 'calibracao';
+export type TipoLancamentoPatrimonio = 'manutencao_preventiva' | 'manutencao_corretiva' | 'abastecimento' | 'mao_de_obra' | 'pecas' | 'seguro_imposto' | 'melhoria_capex' | 'uso_operacao' | 'outro';
+export type StatusLancamentoPatrimonio = 'agendado' | 'em_andamento' | 'concluido' | 'cancelado';
+export interface PatrimonioOperadorOption {
+    id?: string;
+    nome: string;
+    cargo?: string;
+}
+export interface PatrimonioLancamento {
+    id: string;
+    bem_id: string;
+    tipo: TipoLancamentoPatrimonio;
+    titulo: string;
+    descricao?: string;
+    data_lancamento: string;
+    quantidade?: number | null;
+    unidade?: string | null;
+    valor_unitario?: number | null;
+    custo_total: number;
+    agrega_valor_ao_bem?: boolean;
+    extensao_vida_util_meses?: number;
+    operador_id?: string | null;
+    operador_nome?: string | null;
+    fornecedor_id?: string | null;
+    fornecedor_nome?: string | null;
+    leitura_medidor?: number | null;
+    unidade_medidor?: 'horas' | 'km' | 'ciclos' | string | null;
+    proxima_revisao_data?: string | null;
+    proxima_revisao_leitura?: number | null;
+    origem_sistema?: string | null;
+    referencia_externa_id?: string | null;
+    referencia_externa_tipo?: string | null;
+    centro_custo_id?: string | null;
+    status: StatusLancamentoPatrimonio;
+    comprovante_url?: string | null;
+    metadados?: Record<string, any>;
+    empresa_id?: string | null;
+    created_at?: string;
+    updated_at?: string;
+}
+export interface ResumoTCOBem {
+    valorAquisicao: number;
+    totalManutencoes: number;
+    totalAbastecimentos: number;
+    totalMaoDeObra: number;
+    totalPecas: number;
+    totalSegurosImpostos: number;
+    totalOutrosCustos: number;
+    totalCustosOperacionais: number;
+    totalMelhoriasCapex: number;
+    tcoTotal: number;
+    litrosAbastecidos: number;
+    consumoMedio?: number | null;
+    unidadeConsumo?: string | null;
+    custoPorUnidadeMedidor?: number | null;
+    unidadeMedidor?: string | null;
+    totalRegistros: number;
+}
 export interface PatrimonioCategoria {
     id: PatrimonioCategoriaId;
     nome: string;
@@ -131,6 +188,7 @@ export interface PatrimonioBem {
     categoria?: PatrimonioCategoria;
     manutencoes?: PatrimonioManutencao[];
     movimentacoes?: PatrimonioMovimentacao[];
+    lancamentos?: PatrimonioLancamento[];
 }
 export interface PatrimonioMovimentacao {
     id: string;

@@ -12,7 +12,49 @@ export const PatrimonioEtiquetaModal = ({ isOpen, onClose, bem, nomeEmpresa = 'E
     const qrData = bem.qrcode_conteudo || `https://ette.app/patrimonio/${bem.codigo_patrimonio}`;
     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(qrData)}`;
     const handleImprimir = () => {
-        window.print();
+        const win = window.open('', '_blank', 'width=500,height=400');
+        if (!win) {
+            window.print();
+            return;
+        }
+        const esc = (s) => String(s || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        win.document.open();
+        win.document.write(`<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8" /><title>Plaqueta ${esc(bem.codigo_patrimonio)}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .card { width: 92mm; padding: 4mm; border: 0.6mm solid #0f172a; border-radius: 3mm; }
+  .head { display: flex; justify-content: space-between; border-bottom: 0.5mm solid #0f172a; padding-bottom: 1.5mm; font-size: 7.5pt; font-weight: 900; text-transform: uppercase; }
+  .head .sub { font-size: 6.5pt; color: #64748b; }
+  .body { display: flex; align-items: center; gap: 3mm; padding: 2.5mm 0; }
+  .qr { border: 0.3mm solid #cbd5e1; border-radius: 2mm; padding: 1mm; flex-shrink: 0; }
+  .qr img { width: 22mm; height: 22mm; display: block; }
+  .lbl { font-size: 6.5pt; font-weight: 700; color: #64748b; text-transform: uppercase; }
+  .cod { font-family: monospace; font-size: 11pt; font-weight: 900; color: #0f172a; word-break: break-all; }
+  .nome { font-size: 8pt; font-weight: 700; color: #334155; margin-top: 1mm; }
+  .sn { font-family: monospace; font-size: 6.5pt; color: #64748b; margin-top: 0.5mm; }
+  .foot { border-top: 0.3mm dashed #cbd5e1; padding-top: 1mm; display: flex; justify-content: space-between; font-size: 6pt; font-weight: 700; color: #64748b; text-transform: uppercase; }
+</style></head>
+<body>
+  <div class="card">
+    <div class="head"><span>${esc(nomeEmpresa)}</span><span class="sub">CONTROLE PATRIMONIAL</span></div>
+    <div class="body">
+      <div class="qr"><img src="${qrUrl}" onload="setTimeout(function(){window.print();},200)" /></div>
+      <div>
+        <div class="lbl">TOMBAMENTO Nº</div>
+        <div class="cod">${esc(bem.codigo_patrimonio)}</div>
+        <div class="nome">${esc(bem.nome)}</div>
+        ${bem.numero_serie ? `<div class="sn">S/N: ${esc(bem.numero_serie)}</div>` : ''}
+      </div>
+    </div>
+    <div class="foot"><span>Não remover esta identificação</span><span>CPC 27</span></div>
+  </div>
+</body></html>`);
+        win.document.close();
     };
     const copiarCodigo = () => {
         navigator.clipboard.writeText(bem.codigo_patrimonio);

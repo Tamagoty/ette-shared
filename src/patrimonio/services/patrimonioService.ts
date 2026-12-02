@@ -7,6 +7,8 @@ import type {
   PatrimonioManutencao,
   PatrimonioInventario,
   PatrimonioInventarioItem,
+  PatrimonioLancamento,
+  TipoLancamentoPatrimonio,
 } from '../types/index.js';
 
 export interface FiltrosBens {
@@ -57,7 +59,7 @@ export const patrimonioService = {
   },
 
   /**
-   * Obtém detalhes completos de um bem com manutenções e histórico de movimentações
+   * Obtém detalhes completos de um bem com manutenções, lançamentos operacionais e histórico de movimentações
    */
   async obterBemPorId(supabase: any, id: string): Promise<PatrimonioBem | null> {
     const { data, error } = await supabase
@@ -76,7 +78,16 @@ export const patrimonioService = {
       console.error('Erro ao obter bem patrimonial por id:', error);
       throw error;
     }
-    return data as PatrimonioBem | null;
+    if (!data) return null;
+
+    // Carrega lançamentos de custos/operações separadamente para manter retrocompatibilidade
+    // caso um projeto hospedeiro ainda não tenha executado a migration 002
+    try {
+      const lancamentos = await this.listarLancamentos(supabase, id);
+      return { ...(data as PatrimonioBem), lancamentos };
+    } catch {
+      return { ...(data as PatrimonioBem), lancamentos: [] };
+    }
   },
 
   /**
@@ -469,5 +480,140 @@ export const patrimonioService = {
 
     if (error) throw error;
     return data as PatrimonioInventarioItem;
+  },
+
+  /**
+   * Lista lançamentos de custos e operações (abastecimento, manutenção, mão de obra, uso, etc.)
+   */
+  async listarLancamentos(
+    supabase: any,
+    bem_id: string,
+    filtros?: { tipo?: TipoLancamentoPatrimonio | 'todos' }
+  ): Promise<PatrimonioLancamento[]> {
+    let query = supabase
+      .from('patrimonio_lancamentos')
+      .select('*')
+      .eq('bem_id', bem_id)
+      .order('data_lancamento', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (filtros?.tipo && filtros.tipo !== 'todos') {
+      query = query.eq('tipo', filtros.tipo);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data || []) as PatrimonioLancamento[];
+  },
+
+  /**
+   * Registra ou atualiza um lançamento operacional/custo em um bem patrimonial.
+   * Opcionalmente atualiza automaticamente o horímetro/hodômetro no `atributos_especificos` do bem.
+   */
+  async registrarLancamento(
+    supabase: any,
+    lancamento: Partial<PatrimonioLancamento>,
+    options: { atualizarMedidorNoBem?: boolean } = { atualizarMedidorNoBem: true }
+  ): Promise<PatrimonioLancamento> {
+    let saved: PatrimonioLancamento;
+
+    if (lancamento.id) {
+      const { data, error } = await supabase
+        .from('patrimonio_lancamentos')
+        .update({ ...lancamento, updated_at: new Date().toISOString() })
+        .eq('id', lancamento.id)
+        .select()
+        .single();
+      if (error) throw error;
+      saved = data as PatrimonioLancamento;
+    } else {
+      const { data, error } = await supabase
+        .from('patrimonio_lancamentos')
+        .insert(lancamento)
+        .select()
+        .single();
+      if (error) throw error;
+      saved = data as PatrimonioLancamento;
+    }
+
+    // Atualiza horímetro ou hodômetro no bem se leitura_medidor foi informada
+    if (
+      options.atualizarMedidorNoBem !== false &&
+      saved.bem_id &&
+      typeof saved.leitura_medidor === 'number' &&
+      !isNaN(saved.leitura_medidor)
+    ) {
+      try {
+        const { data: bemAtual } = await supabase
+          .from('patrimonio_bens')
+          .select('categoria_id, atributos_especificos')
+          .eq('id', saved.bem_id)
+          .maybeSingle();
+
+        if (bemAtual) {
+          const attrs = { ...(bemAtual.atributos_especificos || {}) };
+          const isKm =
+            saved.unidade_medidor === 'km' || bemAtual.categoria_id === 'veiculos';
+          if (isKm) {
+            const atual = Number(attrs.hodometro_km) || 0;
+            if (saved.leitura_medidor >= atual) {
+              attrs.hodometro_km = saved.leitura_medidor;
+            }
+          } else {
+            const atual = Number(attrs.horimetro_atual) || 0;
+            if (saved.leitura_medidor >= atual) {
+              attrs.horimetro_atual = saved.leitura_medidor;
+            }
+          }
+          await supabase
+            .from('patrimonio_bens')
+            .update({ atributos_especificos: attrs })
+            .eq('id', saved.bem_id);
+        }
+      } catch (e) {
+        console.warn('Não foi possível atualizar medidor no bem:', e);
+      }
+    }
+
+    return saved;
+  },
+
+  /**
+   * Exclui um lançamento operacional/custo
+   */
+  async excluirLancamento(supabase: any, id: string): Promise<void> {
+    const { error } = await supabase
+      .from('patrimonio_lancamentos')
+      .delete()
+      .eq('id', id);
+    if (error) throw error;
+  },
+
+  /**
+   * Vincula uma referência externa (ex: ID de uma despesa ou compra do sistema hospedeiro) a um lançamento
+   */
+  async vincularReferenciaExterna(
+    supabase: any,
+    lancamentoId: string,
+    referencia: {
+      origem_sistema: string;
+      referencia_externa_id: string;
+      referencia_externa_tipo?: string;
+    }
+  ): Promise<PatrimonioLancamento> {
+    const { data, error } = await supabase
+      .from('patrimonio_lancamentos')
+      .update({
+        origem_sistema: referencia.origem_sistema,
+        referencia_externa_id: referencia.referencia_externa_id,
+        referencia_externa_tipo: referencia.referencia_externa_tipo || 'despesa',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', lancamentoId)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data as PatrimonioLancamento;
   }
 };

@@ -36,6 +36,7 @@ export interface PatrimonioListProps {
   onEditarBem: (bem: PatrimonioBem) => void;
   onExcluirBem?: (bem: PatrimonioBem) => void;
   onImprimirEtiqueta: (bem: PatrimonioBem) => void;
+  onImprimirEtiquetasLote?: (bensSelecionados?: PatrimonioBem[]) => void;
   onAbrirInventario?: () => void;
   onAbrirRelatorio?: () => void;
   className?: string;
@@ -60,6 +61,7 @@ export const PatrimonioList: React.FC<PatrimonioListProps> = ({
   onEditarBem,
   onExcluirBem,
   onImprimirEtiqueta,
+  onImprimirEtiquetasLote,
   onAbrirInventario,
   onAbrirRelatorio,
   className = '',
@@ -162,7 +164,18 @@ export const PatrimonioList: React.FC<PatrimonioListProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onImprimirEtiquetasLote && (
+            <button
+              onClick={() => onImprimirEtiquetasLote(bensFiltrados)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 text-sm font-semibold transition-all shadow-sm cursor-pointer"
+              title="Exportar e imprimir várias plaquetas QR Code em folha A4"
+            >
+              <QrCode className="w-4 h-4 text-emerald-400" />
+              <span>Plaquetas A4</span>
+            </button>
+          )}
+
           {onAbrirRelatorio && (
             <button
               onClick={onAbrirRelatorio}

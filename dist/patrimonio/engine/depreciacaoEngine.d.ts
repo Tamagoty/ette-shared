@@ -1,4 +1,4 @@
-import type { PatrimonioBem, CalculoDepreciacaoResult, ProjecaoDepreciacaoItem } from '../types/index.js';
+import type { PatrimonioBem, CalculoDepreciacaoResult, ProjecaoDepreciacaoItem, ResumoTCOBem } from '../types/index.js';
 /**
  * Calcula a diferença em meses completos entre duas datas.
  */
@@ -16,4 +16,10 @@ export declare function projetarDepreciacao(bem: PatrimonioBem, totalMeses?: num
  * Simula o impacto financeiro de uma reforma ou melhoria capitalizável (Capex) no bem.
  */
 export declare function simularImpactoMelhoria(bem: PatrimonioBem, valorMelhoria: number, extensaoVidaUtilMeses?: number): CalculoDepreciacaoResult;
+/**
+ * Calcula o TCO (Custo Total de Propriedade), consolidando aquisição,
+ * lançamentos operacionais (abastecimento, manutenção, mão de obra, peças, seguros),
+ * melhorias capitalizáveis (CAPEX) e indicadores de consumo/medidor.
+ */
+export declare function calcularTCO(bem: PatrimonioBem): ResumoTCOBem;
 //# sourceMappingURL=depreciacaoEngine.d.ts.map

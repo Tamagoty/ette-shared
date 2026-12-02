@@ -1,4 +1,4 @@
-import type { PatrimonioBem, PatrimonioCategoria, PatrimonioLocal, PatrimonioMovimentacao, PatrimonioManutencao, PatrimonioInventario, PatrimonioInventarioItem } from '../types/index.js';
+import type { PatrimonioBem, PatrimonioCategoria, PatrimonioLocal, PatrimonioMovimentacao, PatrimonioManutencao, PatrimonioInventario, PatrimonioInventarioItem, PatrimonioLancamento, TipoLancamentoPatrimonio } from '../types/index.js';
 export interface FiltrosBens {
     categoria_id?: string;
     status?: string;
@@ -12,7 +12,7 @@ export declare const patrimonioService: {
      */
     listarBens(supabase: any, filtros?: FiltrosBens): Promise<PatrimonioBem[]>;
     /**
-     * Obtém detalhes completos de um bem com manutenções e histórico de movimentações
+     * Obtém detalhes completos de um bem com manutenções, lançamentos operacionais e histórico de movimentações
      */
     obterBemPorId(supabase: any, id: string): Promise<PatrimonioBem | null>;
     /**
@@ -85,5 +85,30 @@ export declare const patrimonioService: {
         conferido_por?: string;
         observacoes?: string;
     }): Promise<PatrimonioInventarioItem>;
+    /**
+     * Lista lançamentos de custos e operações (abastecimento, manutenção, mão de obra, uso, etc.)
+     */
+    listarLancamentos(supabase: any, bem_id: string, filtros?: {
+        tipo?: TipoLancamentoPatrimonio | "todos";
+    }): Promise<PatrimonioLancamento[]>;
+    /**
+     * Registra ou atualiza um lançamento operacional/custo em um bem patrimonial.
+     * Opcionalmente atualiza automaticamente o horímetro/hodômetro no `atributos_especificos` do bem.
+     */
+    registrarLancamento(supabase: any, lancamento: Partial<PatrimonioLancamento>, options?: {
+        atualizarMedidorNoBem?: boolean;
+    }): Promise<PatrimonioLancamento>;
+    /**
+     * Exclui um lançamento operacional/custo
+     */
+    excluirLancamento(supabase: any, id: string): Promise<void>;
+    /**
+     * Vincula uma referência externa (ex: ID de uma despesa ou compra do sistema hospedeiro) a um lançamento
+     */
+    vincularReferenciaExterna(supabase: any, lancamentoId: string, referencia: {
+        origem_sistema: string;
+        referencia_externa_id: string;
+        referencia_externa_tipo?: string;
+    }): Promise<PatrimonioLancamento>;
 };
 //# sourceMappingURL=patrimonioService.d.ts.map

@@ -8,6 +8,7 @@ export interface PatrimonioListProps {
     onEditarBem: (bem: PatrimonioBem) => void;
     onExcluirBem?: (bem: PatrimonioBem) => void;
     onImprimirEtiqueta: (bem: PatrimonioBem) => void;
+    onImprimirEtiquetasLote?: (bensSelecionados?: PatrimonioBem[]) => void;
     onAbrirInventario?: () => void;
     onAbrirRelatorio?: () => void;
     className?: string;

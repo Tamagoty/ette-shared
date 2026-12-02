@@ -5,6 +5,35 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.
 
 ---
 
+## [0.4.0] - 2026-12-02
+
+### 🏷️ Plaquetas Patrimoniais em Lote (Folha A4) + Custos, Operações, Motorista & Ponte Financeira (`@ette/shared/patrimonio`)
+
+Evolução 100% retrocompatível do módulo de patrimônio para facilitar a implantação e integração financeira/operacional em qualquer sistema do ecossistema Ettê.
+
+#### 1. Exportação e Impressão de Plaquetas em Lote em Folha A4 (`PatrimonioEtiquetasLoteModal`)
+- Novo componente `PatrimonioEtiquetasLoteModal` para seleção múltipla de bens (com busca e filtros por categoria, local e status) e geração de folhas A4 prontas para impressão ou salvamento em PDF.
+- Suporte a 3 grades A4: **2×5** (10 plaquetas/pág — padrão), **2×4** (8/pág — grande para máquinas/veículos) e **3×7** (21/pág — compacto/adesivo A4).
+- Opções de múltiplas cópias por bem, guia de corte pontilhada, exibição de local e número de série, além de pré-visualização da folha e espera automática pelo carregamento de todos os QR Codes antes de imprimir.
+- `PatrimonioEtiquetaModal` (plaqueta individual) atualizado para impressão limpa em janela dedicada.
+- `PatrimonioList` recebeu prop opcional `onImprimirEtiquetasLote` com botão **"Plaquetas A4"**.
+
+#### 2. Camada de Custos, Operações, Abastecimento, Mão de Obra e Motorista (`patrimonio_lancamentos`)
+- Novo script SQL `src/patrimonio/sql/002_custos_operacoes_patrimonio.sql` criando a tabela `patrimonio_lancamentos` com suporte a:
+  - Tipos: `abastecimento`, `manutencao_preventiva`, `manutencao_corretiva`, `mao_de_obra`, `pecas`, `uso_operacao`, `seguro_imposto`, `melhoria_capex` e `outro`.
+  - Quantidade, unidade, valor unitário, custo total, `operador_id`/`operador_nome` (motorista/operador/técnico), `fornecedor_nome` (posto/oficina), `leitura_medidor` (horímetro/hodômetro) e `metadados` (`JSONB`).
+  - Campos de ponte externa: `origem_sistema`, `referencia_externa_id`, `referencia_externa_tipo` e `centro_custo_id`.
+- Novos métodos em `patrimonioService`: `listarLancamentos`, `registrarLancamento` (atualiza automaticamente horímetro/hodômetro no bem), `excluirLancamento` e `vincularReferenciaExterna`.
+- `obterBemPorId` carrega `lancamentos` com fallback silencioso caso o projeto hospedeiro ainda não tenha rodado a migration `002` (retrocompatibilidade total).
+
+#### 3. Motor TCO (`calcularTCO`), Modal de Lançamento e Extensibilidade (`extraTabs`)
+- `calcularTCO(bem)` em `depreciacaoEngine.ts`: calcula TCO total, OPEX por categoria, CAPEX, litros abastecidos, consumo médio (`km/L` ou `L/h`) e custo operacional por hora/km.
+- `calcularDepreciacao(bem)` passa a considerar também melhorias capitalizáveis (`CAPEX`) registradas em `patrimonio_lancamentos`.
+- Novo componente `PatrimonioLancamentoModal`: formulário dinâmico por tipo, seletor de `operadores` cadastrados (com digitação livre), cálculo automático `quantidade × valor unitário` e opção de espelhar o custo no módulo Financeiro do sistema hospedeiro.
+- `PatrimonioDetailDrawer`: nova aba **"Custos & Operações"** com painel TCO, atalhos rápidos, filtros, badge de vínculo financeiro e prop **`extraTabs`** para que qualquer aplicação injete abas próprias no dossiê do bem.
+
+---
+
 ## [0.3.1] - 2026-12-01
 
 ### 🏷️ Suporte Opcional a Ícones nos Marcadores/Grupos de Tags do Google Contacts (`GoogleContactsSyncDrawer`)

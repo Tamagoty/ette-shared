@@ -12,16 +12,32 @@ import {
   FileText,
   Clock,
   ArrowRight,
-  Plus
+  Plus,
+  Fuel,
+  Users,
+  Gauge,
+  Link2,
+  Trash2,
 } from 'lucide-react';
 import type { 
-  PatrimonioBem 
+  PatrimonioBem,
+  PatrimonioLancamento,
+  TipoLancamentoPatrimonio,
 } from '../types/index.js';
 import { 
   calcularDepreciacao, 
-  projetarDepreciacao 
+  projetarDepreciacao,
+  calcularTCO,
 } from '../engine/depreciacaoEngine.js';
 import { CategoriaIcones } from './PatrimonioList.js';
+import { TIPOS_LANCAMENTO_CONFIG } from './PatrimonioLancamentoModal.js';
+
+export interface PatrimonioDetailTab {
+  id: string;
+  label: string;
+  badge?: number | string;
+  render: (bem: PatrimonioBem) => React.ReactNode;
+}
 
 export interface PatrimonioDetailDrawerProps {
   isOpen: boolean;
@@ -30,7 +46,10 @@ export interface PatrimonioDetailDrawerProps {
   onEditar?: (bem: PatrimonioBem) => void;
   onImprimirEtiqueta: (bem: PatrimonioBem) => void;
   onRegistrarManutencao?: (bem: PatrimonioBem) => void;
+  onNovoLancamento?: (bem: PatrimonioBem, tipoInicial?: TipoLancamentoPatrimonio) => void;
+  onExcluirLancamento?: (lancamento: PatrimonioLancamento) => void;
   onTransferir?: (bem: PatrimonioBem) => void;
+  extraTabs?: PatrimonioDetailTab[];
 }
 
 export const PatrimonioDetailDrawer: React.FC<PatrimonioDetailDrawerProps> = ({
@@ -40,15 +59,43 @@ export const PatrimonioDetailDrawer: React.FC<PatrimonioDetailDrawerProps> = ({
   onEditar,
   onImprimirEtiqueta,
   onRegistrarManutencao,
+  onNovoLancamento,
+  onExcluirLancamento,
   onTransferir,
+  extraTabs = [],
 }) => {
-  const [secaoAtiva, setSecaoAtiva] = useState<'visao_geral' | 'manutencoes' | 'movimentacoes' | 'projecao'>('visao_geral');
+  const [secaoAtiva, setSecaoAtiva] = useState<string>('visao_geral');
+  const [filtroTipoLancamento, setFiltroTipoLancamento] = useState<string>('todos');
 
   if (!bem) return null;
 
   const Icone = CategoriaIcones[bem.categoria_id] || Building2;
   const calc = calcularDepreciacao(bem);
+  const tco = calcularTCO(bem);
   const projecoes = projetarDepreciacao(bem, 12);
+
+  const totalLancamentos = (bem.lancamentos?.length || 0) + (bem.manutencoes?.length || 0);
+
+  const lancamentosFiltrados = (bem.lancamentos || []).filter((l) => {
+    if (filtroTipoLancamento === 'todos') return true;
+    if (filtroTipoLancamento === 'manutencao') {
+      return (
+        l.tipo === 'manutencao_preventiva' ||
+        l.tipo === 'manutencao_corretiva' ||
+        l.tipo === 'pecas' ||
+        l.tipo === 'melhoria_capex'
+      );
+    }
+    return l.tipo === filtroTipoLancamento;
+  });
+
+  const handleAbrirLancamento = (tipoInicial?: TipoLancamentoPatrimonio) => {
+    if (onNovoLancamento) {
+      onNovoLancamento(bem, tipoInicial);
+    } else if (onRegistrarManutencao) {
+      onRegistrarManutencao(bem);
+    }
+  };
 
   const formatarMoeda = (val: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -131,11 +178,11 @@ export const PatrimonioDetailDrawer: React.FC<PatrimonioDetailDrawerProps> = ({
             </div>
 
             {/* ABAS DO DETALHE */}
-            <div className="flex border-b border-slate-800 bg-slate-900/30 px-5 gap-4">
+            <div className="flex border-b border-slate-800 bg-slate-900/30 px-5 gap-4 overflow-x-auto scrollbar-none">
               <button
                 type="button"
                 onClick={() => setSecaoAtiva('visao_geral')}
-                className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
                   secaoAtiva === 'visao_geral'
                     ? 'border-[var(--color-brand-primary,#3BAA51)] text-[var(--color-brand-primary,#3BAA51)]'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -145,19 +192,19 @@ export const PatrimonioDetailDrawer: React.FC<PatrimonioDetailDrawerProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setSecaoAtiva('manutencoes')}
-                className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-                  secaoAtiva === 'manutencoes'
+                onClick={() => setSecaoAtiva('custos')}
+                className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                  secaoAtiva === 'custos'
                     ? 'border-[var(--color-brand-primary,#3BAA51)] text-[var(--color-brand-primary,#3BAA51)]'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Manutenções ({bem.manutencoes?.length || 0})
+                Custos & Operações ({totalLancamentos})
               </button>
               <button
                 type="button"
                 onClick={() => setSecaoAtiva('movimentacoes')}
-                className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
                   secaoAtiva === 'movimentacoes'
                     ? 'border-[var(--color-brand-primary,#3BAA51)] text-[var(--color-brand-primary,#3BAA51)]'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -168,7 +215,7 @@ export const PatrimonioDetailDrawer: React.FC<PatrimonioDetailDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => setSecaoAtiva('projecao')}
-                className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
                   secaoAtiva === 'projecao'
                     ? 'border-[var(--color-brand-primary,#3BAA51)] text-[var(--color-brand-primary,#3BAA51)]'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -176,6 +223,21 @@ export const PatrimonioDetailDrawer: React.FC<PatrimonioDetailDrawerProps> = ({
               >
                 Projeção Futura
               </button>
+              {extraTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSecaoAtiva(tab.id)}
+                  className={`py-3 text-xs font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+                    secaoAtiva === tab.id
+                      ? 'border-[var(--color-brand-primary,#3BAA51)] text-[var(--color-brand-primary,#3BAA51)]'
+                      : 'border-transparent text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                  {tab.badge !== undefined ? ` (${tab.badge})` : ''}
+                </button>
+              ))}
             </div>
 
             {/* CORPO DO DOSSIÊ */}
@@ -321,62 +383,281 @@ export const PatrimonioDetailDrawer: React.FC<PatrimonioDetailDrawerProps> = ({
                 </div>
               )}
 
-              {secaoAtiva === 'manutencoes' && (
+              {secaoAtiva === 'custos' && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                      Histórico de Manutenções & Reformas
-                    </span>
-                    {onRegistrarManutencao && (
-                      <button
-                        onClick={() => onRegistrarManutencao(bem)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-all cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Nova Manutenção</span>
-                      </button>
+                  {/* RESUMO TCO (CUSTO TOTAL DE PROPRIEDADE) */}
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-[#0e172a] border border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                        Resumo TCO & Custos Operacionais
+                      </span>
+                      <span className="text-xs font-extrabold text-emerald-400">
+                        TCO Total: {formatarMoeda(tco.tcoTotal)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                      <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                        <span className="text-[10px] text-slate-400 block">Gastos Operacionais</span>
+                        <strong className="text-white text-sm">
+                          {formatarMoeda(tco.totalCustosOperacionais)}
+                        </strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                        <span className="text-[10px] text-amber-400/80 block">Abastecimentos</span>
+                        <strong className="text-amber-300 text-sm">
+                          {formatarMoeda(tco.totalAbastecimentos)}
+                        </strong>
+                        {tco.litrosAbastecidos > 0 && (
+                          <span className="block text-[10px] text-slate-500">
+                            {tco.litrosAbastecidos.toFixed(1)} L
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                        <span className="text-[10px] text-emerald-400/80 block">Manut. & Peças</span>
+                        <strong className="text-emerald-300 text-sm">
+                          {formatarMoeda(tco.totalManutencoes + tco.totalPecas)}
+                        </strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                        <span className="text-[10px] text-blue-400/80 block">Mão de Obra</span>
+                        <strong className="text-blue-300 text-sm">
+                          {formatarMoeda(tco.totalMaoDeObra)}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {(tco.consumoMedio || tco.custoPorUnidadeMedidor) && (
+                      <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-800 text-[11px] text-slate-300">
+                        {tco.consumoMedio && tco.unidadeConsumo && (
+                          <span>
+                            Consumo médio:{' '}
+                            <strong className="text-amber-300">
+                              {tco.consumoMedio.toFixed(2)} {tco.unidadeConsumo}
+                            </strong>
+                          </span>
+                        )}
+                        {tco.custoPorUnidadeMedidor && tco.unidadeMedidor && (
+                          <span>
+                            Custo operacional/{tco.unidadeMedidor}:{' '}
+                            <strong className="text-emerald-300">
+                              {formatarMoeda(tco.custoPorUnidadeMedidor)}
+                            </strong>
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
 
-                  {!bem.manutencoes || bem.manutencoes.length === 0 ? (
+                  {/* AÇÕES RÁPIDAS */}
+                  {(onNovoLancamento || onRegistrarManutencao) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirLancamento('abastecimento')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <Fuel className="w-3.5 h-3.5" /> + Abastecimento
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirLancamento('manutencao_preventiva')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <Wrench className="w-3.5 h-3.5" /> + Manutenção
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirLancamento('mao_de_obra')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <Users className="w-3.5 h-3.5" /> + Mão de Obra
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirLancamento('uso_operacao')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <Gauge className="w-3.5 h-3.5" /> + Uso / Motorista
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleAbrirLancamento()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-all cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Novo Lançamento</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* FILTRO RÁPIDO POR TIPO */}
+                  {(bem.lancamentos?.length || 0) > 0 && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                      {[
+                        { id: 'todos', label: 'Todos' },
+                        { id: 'abastecimento', label: 'Abastecimentos' },
+                        { id: 'manutencao', label: 'Manutenções & Peças' },
+                        { id: 'mao_de_obra', label: 'Mão de Obra' },
+                        { id: 'uso_operacao', label: 'Uso / Motorista' },
+                        { id: 'seguro_imposto', label: 'Seguros / Taxas' },
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setFiltroTipoLancamento(f.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap border cursor-pointer transition-colors ${
+                            filtroTipoLancamento === f.id
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                              : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* LISTAGEM DE LANÇAMENTOS */}
+                  {lancamentosFiltrados.length === 0 && (!bem.manutencoes || bem.manutencoes.length === 0) ? (
                     <div className="p-8 text-center rounded-xl bg-slate-900/40 border border-slate-800 text-slate-400">
                       <Wrench className="w-8 h-8 mx-auto text-slate-600 mb-2" />
-                      <p className="text-xs">Nenhuma manutenção registrada para este ativo.</p>
+                      <p className="text-xs">
+                        Nenhum custo, abastecimento, manutenção ou operação registrado para este ativo.
+                      </p>
                     </div>
                   ) : (
-                    <div className="space-y-3">
-                      {bem.manutencoes.map((m) => (
-                        <div
-                          key={m.id}
-                          className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800 flex items-start justify-between gap-3 text-xs"
-                        >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-white">{m.titulo}</span>
-                              {m.agrega_valor_ao_bem && (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                                  Capex (Melhoria)
-                                </span>
+                    <div className="space-y-2.5">
+                      {lancamentosFiltrados.map((l) => {
+                        const cfg = TIPOS_LANCAMENTO_CONFIG.find((t) => t.id === l.tipo);
+                        const TipoIcon = cfg?.icone || Wrench;
+                        return (
+                          <div
+                            key={l.id}
+                            className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800 flex items-start justify-between gap-3 text-xs"
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <div className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
+                                <TipoIcon className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-bold text-white">{l.titulo}</span>
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">
+                                    {cfg?.curto || l.tipo}
+                                  </span>
+                                  {l.agrega_valor_ao_bem && (
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                                      CAPEX
+                                    </span>
+                                  )}
+                                  {l.referencia_externa_id && (
+                                    <span
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                                      title={`Integrado (${l.origem_sistema || 'financeiro'})`}
+                                    >
+                                      <Link2 className="w-2.5 h-2.5" /> Financeiro
+                                    </span>
+                                  )}
+                                  <span className="text-slate-500 text-[11px]">
+                                    {formatarData(l.data_lancamento)}
+                                  </span>
+                                </div>
+
+                                {l.descricao && (
+                                  <p className="text-slate-400 mt-1">{l.descricao}</p>
+                                )}
+
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 mt-1.5">
+                                  {l.operador_nome && (
+                                    <span>
+                                      Operador/Motorista:{' '}
+                                      <strong className="text-slate-200">{l.operador_nome}</strong>
+                                    </span>
+                                  )}
+                                  {l.fornecedor_nome && (
+                                    <span>
+                                      Local/Fornecedor:{' '}
+                                      <strong className="text-slate-300">{l.fornecedor_nome}</strong>
+                                    </span>
+                                  )}
+                                  {l.quantidade ? (
+                                    <span>
+                                      Qtd:{' '}
+                                      <strong className="text-slate-200">
+                                        {l.quantidade} {l.unidade || ''}
+                                      </strong>
+                                    </span>
+                                  ) : null}
+                                  {l.leitura_medidor !== null && l.leitura_medidor !== undefined && (
+                                    <span>
+                                      Medidor:{' '}
+                                      <strong className="text-cyan-300">
+                                        {l.leitura_medidor} {l.unidade_medidor || ''}
+                                      </strong>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                              <span className="font-bold text-emerald-400 text-sm">
+                                {formatarMoeda(l.custo_total)}
+                              </span>
+                              {onExcluirLancamento && (
+                                <button
+                                  type="button"
+                                  onClick={() => onExcluirLancamento(l)}
+                                  className="p-1 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                  title="Excluir lançamento"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               )}
-                              <span className="text-slate-500 text-[11px]">
-                                {formatarData(m.data_manutencao)}
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {/* Manutenções legadas (patrimonio_manutencoes) */}
+                      {filtroTipoLancamento === 'todos' &&
+                        (bem.manutencoes || []).map((m) => (
+                          <div
+                            key={m.id}
+                            className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800 flex items-start justify-between gap-3 text-xs"
+                          >
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-white">{m.titulo}</span>
+                                {m.agrega_valor_ao_bem && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                                    Capex (Melhoria)
+                                  </span>
+                                )}
+                                <span className="text-slate-500 text-[11px]">
+                                  {formatarData(m.data_manutencao)}
+                                </span>
+                              </div>
+                              {m.descricao && <p className="text-slate-400 mt-1">{m.descricao}</p>}
+                              {m.realizado_por && (
+                                <p className="text-slate-500 text-[11px] mt-1">Por: {m.realizado_por}</p>
+                              )}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <span className="font-bold text-emerald-400">
+                                {formatarMoeda(m.custo_total)}
+                              </span>
+                              <span className="block text-[11px] text-slate-500 capitalize">
+                                {m.tipo}
                               </span>
                             </div>
-                            {m.descricao && <p className="text-slate-400 mt-1">{m.descricao}</p>}
-                            {m.realizado_por && (
-                              <p className="text-slate-500 text-[11px] mt-1">Por: {m.realizado_por}</p>
-                            )}
                           </div>
-                          <div className="text-right shrink-0">
-                            <span className="font-bold text-emerald-400">
-                              {formatarMoeda(m.custo_total)}
-                            </span>
-                            <span className="block text-[11px] text-slate-500 capitalize">
-                              {m.tipo}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                        ))}
                     </div>
                   )}
                 </div>
@@ -474,6 +755,16 @@ export const PatrimonioDetailDrawer: React.FC<PatrimonioDetailDrawerProps> = ({
                     </table>
                   </div>
                 </div>
+              )}
+
+              {/* ABAS CUSTOMIZADAS INJETADAS PELO PROJETO HOSPEDEIRO */}
+              {extraTabs.map(
+                (tab) =>
+                  secaoAtiva === tab.id && (
+                    <div key={tab.id} className="space-y-4">
+                      {tab.render(bem)}
+                    </div>
+                  )
               )}
             </div>
 

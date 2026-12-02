@@ -28,7 +28,11 @@ Certifique-se de ter instalado no seu app:
 
 Toda a infraestrutura necessária (tabelas, relacionamentos, categorias padrão, RLS e **Bucket de Imagens no Supabase Storage**) é provisionada executando um único script SQL no **SQL Editor do Supabase**:
 
-👉 **Arquivo:** `node_modules/@ette/shared/src/patrimonio/sql/001_schema_patrimonio.sql` (ou dentro da pasta `sql/001_schema_patrimonio.sql`).
+👉 **Arquivos SQL (em ordem):**
+1. `node_modules/@ette/shared/src/patrimonio/sql/001_schema_patrimonio.sql` — Estrutura base (categorias, locais, bens, movimentações, manutenções, inventário, RLS e bucket `avatars`).
+2. `node_modules/@ette/shared/src/patrimonio/sql/002_custos_operacoes_patrimonio.sql` — *(Opcional / Recomendado a partir da v0.4.0)* Tabela `patrimonio_lancamentos` para abastecimentos, manutenções, mão de obra, diário de uso/motorista e ponte com módulo Financeiro externo.
+
+> **Retrocompatibilidade:** Projetos que já rodaram apenas a `001` continuam funcionando normalmente sem erro; a tabela `patrimonio_lancamentos` é carregada com fallback silencioso.
 
 ### O que o script cria automaticamente:
 1. **7 Tabelas Principais:**
@@ -217,3 +221,126 @@ Os componentes utilizam tokens CSS universais com fallbacks seguros. Para aplica
 - Faz o upload direto para o bucket `avatars` no Supabase Storage.
 - No banco de dados, grava apenas a URL leve (~90 bytes), preservando a cota gratuita de 500 MB do PostgreSQL.
 - **Limpeza automática:** Se uma foto for trocada, removida ou o bem for excluído, o arquivo físico correspondente no Storage é automaticamente deletado.
+
+---
+
+## 6. Impressão de Várias Plaquetas em Folha A4 (`v0.4.0+`)
+
+Use o `PatrimonioEtiquetasLoteModal` junto com a prop `onImprimirEtiquetasLote` do `PatrimonioList` para gerar folhas A4 com múltiplas plaquetas QR Code prontas para impressão ou exportação em PDF:
+
+```tsx
+import { PatrimonioEtiquetasLoteModal } from '@ette/shared/patrimonio';
+
+<PatrimonioList
+  bens={bens}
+  onImprimirEtiquetasLote={(bensFiltrados) => {
+    setBensIniciaisLote(bensFiltrados?.map((b) => b.id));
+    setIsEtiquetasLoteOpen(true);
+  }}
+  // ...demais props
+/>
+
+<PatrimonioEtiquetasLoteModal
+  isOpen={isEtiquetasLoteOpen}
+  onClose={() => setIsEtiquetasLoteOpen(false)}
+  bens={bens}
+  bensIniciaisSelecionados={bensIniciaisLote}
+  locais={locais}
+  categorias={categorias}
+  nomeEmpresa="Minha Empresa"
+/>
+```
+
+- **Grades disponíveis:** `2×5` (10/folha — padrão), `2×4` (8/folha — grande para máquinas/veículos) e `3×7` (21/folha — compacto/adesivo A4).
+- **Recursos:** múltiplas cópias por bem, linha de corte pontilhada, filtros internos e carregamento garantido de todos os QR Codes antes de acionar `window.print()`.
+
+---
+
+## 7. Custos Operacionais, Abastecimento, Mão de Obra, Motorista e Ponte Financeira (`v0.4.0+`)
+
+A partir da `v0.4.0`, qualquer projeto hospedeiro pode registrar **abastecimentos**, **manutenções preventivas/corretivas**, **mão de obra**, **peças**, **seguros/IPVA**, **melhorias CAPEX** e **diário de uso com motorista/operador**, além de espelhar o custo diretamente no seu próprio módulo Financeiro:
+
+```tsx
+import {
+  PatrimonioDetailDrawer,
+  PatrimonioLancamentoModal,
+  patrimonioService,
+  calcularTCO,
+  type PatrimonioLancamento,
+  type PatrimonioOperadorOption,
+} from '@ette/shared/patrimonio';
+
+// 1. Opcional: passe seus funcionários/motoristas cadastrados
+const operadores: PatrimonioOperadorOption[] = funcionarios.map((f) => ({
+  id: f.id,
+  nome: f.nome,
+  cargo: f.cargo,
+}));
+
+// 2. Conecte no Dossiê do Bem (suporta também `extraTabs` customizadas)
+<PatrimonioDetailDrawer
+  isOpen={isDetailOpen}
+  onClose={() => setIsDetailOpen(false)}
+  bem={bemSelecionado}
+  onImprimirEtiqueta={handleImprimirEtiqueta}
+  onNovoLancamento={(bem, tipoInicial) => {
+    setBemSelecionado(bem);
+    setTipoLancamentoInicial(tipoInicial || 'abastecimento');
+    setIsLancamentoOpen(true);
+  }}
+  onExcluirLancamento={async (lanc) => {
+    await patrimonioService.excluirLancamento(supabase, lanc.id);
+    // recarregue o bem...
+  }}
+  extraTabs={[
+    {
+      id: 'minha_aba',
+      label: 'Entregas / Rotas',
+      render: (bem) => <div>Conteúdo específico do seu sistema para {bem.nome}</div>,
+    },
+  ]}
+/>
+
+// 3. Modal de Lançamento com ponte opcional para o Financeiro do seu app
+<PatrimonioLancamentoModal
+  isOpen={isLancamentoOpen}
+  onClose={() => setIsLancamentoOpen(false)}
+  bem={bemSelecionado}
+  tipoInicial={tipoLancamentoInicial}
+  operadores={operadores}
+  habilitarIntegracaoFinanceira={true}
+  labelIntegracaoFinanceira="Lançar automaticamente no Financeiro (Despesas)"
+  onSalvar={async (dados, { gerarDespesaFinanceira }) => {
+    // Salva no patrimônio (e atualiza horímetro/hodômetro do bem automaticamente)
+    const salvo = await patrimonioService.registrarLancamento(supabase, {
+      ...dados,
+      origem_sistema: 'meu_app',
+    });
+
+    // Opcional: cria a despesa no financeiro do sistema hospedeiro e vincula o ID
+    if (gerarDespesaFinanceira && salvo.custo_total > 0) {
+      const despesa = await meuFinanceiroService.criarDespesa({
+        descricao: `[${bemSelecionado?.codigo_patrimonio}] ${salvo.titulo}`,
+        valor: salvo.custo_total,
+        data: salvo.data_lancamento,
+      });
+
+      await patrimonioService.vincularReferenciaExterna(supabase, salvo.id, {
+        origem_sistema: 'meu_app',
+        referencia_externa_id: despesa.id,
+        referencia_externa_tipo: 'despesa',
+      });
+    }
+  }}
+/>
+```
+
+### Cálculo de TCO (Custo Total de Propriedade)
+Você também pode usar `calcularTCO(bem)` diretamente em dashboards e relatórios do seu app:
+
+```ts
+const tco = calcularTCO(bem);
+// tco.tcoTotal, tco.totalCustosOperacionais, tco.totalAbastecimentos,
+// tco.totalManutencoes, tco.totalMaoDeObra, tco.litrosAbastecidos,
+// tco.consumoMedio (km/L ou L/h), tco.custoPorUnidadeMedidor (R$/km ou R$/h)
+```
