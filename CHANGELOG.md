@@ -5,6 +5,30 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.
 
 ---
 
+## [0.5.0] - 2026-12-02
+
+### 🎨 Evolução da UI Base, Módulo de Endereços, Seletor de Pessoas Unificado e Fix de Persistência WhatsApp
+
+#### 1. Evolução de Componentes UI Base (`@ette/shared/ui`)
+- **`Avatar`**: suporte a upload interativo (`editable`, `isCompressing`, `onImageChange`), variantes cósmicas com aura neon (`tripulante`, `comandante`, `dependente`, `inativo`, `default`) e adaptação automática à cor da marca via `--color-brand-primary`.
+- **`ConfirmModal` + `useConfirmModal`**: renderização via `createPortal` (sobre gavetas/modais) e novo hook declarativo `useConfirmModal()` para disparar confirmações assíncronas com estado de loading integrado.
+- **`PessoaSelector` (alias `PessoaAutocomplete`)**: componente unificado de busca sob demanda de pessoas/clientes com debounce, paginação opcional (`Carregar mais`), hidratação por ID (`onLoadById`), modo chip selecionado ou `clearOnSelect`, badges (`PF`/`PJ`/`Base`/`Remoção`/`Desativado`) e slots `inputRightAction` / `renderDropdownFooter`.
+
+#### 2. Novo Módulo de Endereços & Adapters (`@ette/shared/enderecos` e `@ette/shared/adapters`)
+- **`enderecoAdapter.ts`**: contratos `EnderecoBase` e `MoradorBase`, adapters `adaptarEnderecoVV`, `adaptarEnderecoPC`, `adaptarMoradorVV`, `adaptarMoradorPC`, `adaptarViaCep`, consulta `buscarCepViaCep` (com detecção de CEP genérico), `mascaraCEPPonto` (`00.000-000`) e `formatarEnderecoLinha`.
+- **`pessoaAdapter.ts`**: expandido `PessoaBase` com `apelido`, `tipoPessoa`, `isBase`, `solicitouRemocao`, `raw` e parâmetro opcional `resolveAvatar`.
+- **`EnderecoCard`**: card glassmorphism unificado com suporte a `onlyDeleteWhenEmpty` e tokens semânticos de cor.
+- **`FormEndereco`**: formulário unificado com ViaCEP + trava anti-sobrescrita, autocomplete de logradouro via callback `onBuscarSugestoes`, alerta de CEP genérico, dica para residências S/N (`showSemNumeroHint`) e diff/restauração de valores originais (`originalValues`).
+
+#### 3. Correção de Persistência na Consulta de Fotos WhatsApp (`@ette/shared/sync`)
+- Corrigida a ordem de argumentos na chamada de `marcarContatoPesquisadoWhatsApp(pessoaId, status, checkedAt, supabase, tabelaPessoas)` em `GoogleContactsSyncDrawer.tsx`, que antes omitia `checkedAt` e impedia a gravação de `wpp_foto_pesquisada_em` / `wpp_foto_pesquisada_status` no banco (`pessoas` e `customers`).
+- Adicionada validação defensiva do cliente Supabase em `marcarContatoPesquisadoWhatsApp` e removida chamada duplicada sem cliente dentro de `buscarFotosWhatsAppModerado`.
+
+#### 4. Documentação
+- Adicionado `README.md` completo na raiz da biblioteca com guia de configuração (Tailwind v4 `@source` e tokens semânticos) e exemplos de uso de todos os módulos.
+
+---
+
 ## [0.4.0] - 2026-12-02
 
 ### 🏷️ Plaquetas Patrimoniais em Lote (Folha A4) + Custos, Operações, Motorista & Ponte Financeira (`@ette/shared/patrimonio`)

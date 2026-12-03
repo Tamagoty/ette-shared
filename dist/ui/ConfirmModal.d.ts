@@ -19,5 +19,32 @@ export interface ConfirmModalProps {
     }>;
 }
 export declare const ConfirmModal: React.FC<ConfirmModalProps>;
+export interface ConfirmOptions {
+    title: string;
+    message: React.ReactNode;
+    actionLabel?: string;
+    cancelLabel?: string;
+    actionVariant?: ConfirmModalVariant;
+    icon?: LucideIcon | React.ComponentType<{
+        size?: number;
+        className?: string;
+    }>;
+    onConfirm: () => void | Promise<void>;
+}
+export declare function useConfirmModal(): {
+    confirmModalProps: {
+        onClose: () => void;
+        isOpen: boolean;
+        title: string;
+        message: React.ReactNode;
+        actionLabel: string;
+        cancelLabel: string;
+        actionVariant: ConfirmModalVariant;
+        icon: any;
+        onConfirm: () => void | Promise<void>;
+    };
+    confirm: (options: ConfirmOptions) => void;
+    close: () => void;
+};
 export default ConfirmModal;
 //# sourceMappingURL=ConfirmModal.d.ts.map

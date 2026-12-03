@@ -1,6 +1,6 @@
 {
   "name": "@ette/shared",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Biblioteca compartilhada de UI e utilitários do ecossistema Ettê",
   "type": "module",
   "main": "./dist/index.js",
@@ -34,6 +34,16 @@
       "types": "./dist/patrimonio/index.d.ts",
       "import": "./dist/patrimonio/index.js",
       "default": "./dist/patrimonio/index.js"
+    },
+    "./enderecos": {
+      "types": "./dist/enderecos/index.d.ts",
+      "import": "./dist/enderecos/index.js",
+      "default": "./dist/enderecos/index.js"
+    },
+    "./adapters": {
+      "types": "./dist/adapters/index.d.ts",
+      "import": "./dist/adapters/index.js",
+      "default": "./dist/adapters/index.js"
     }
   },
   "scripts": {

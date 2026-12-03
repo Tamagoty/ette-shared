@@ -1,5 +1,6 @@
 // src/ui/ConfirmModal.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, Info, AlertOctagon, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -94,10 +95,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   const currentVariant = variantStyles[activeVariant] || variantStyles.danger;
   const IconToRender = CustomIcon || currentVariant.icon;
 
-  return (
+  const modalContent = (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -154,6 +155,69 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };
+
+export interface ConfirmOptions {
+  title: string;
+  message: React.ReactNode;
+  actionLabel?: string;
+  cancelLabel?: string;
+  actionVariant?: ConfirmModalVariant;
+  icon?: LucideIcon | React.ComponentType<{ size?: number; className?: string }>;
+  onConfirm: () => void | Promise<void>;
+}
+
+export function useConfirmModal() {
+  const [state, setState] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: React.ReactNode;
+    actionLabel: string;
+    cancelLabel: string;
+    actionVariant: ConfirmModalVariant;
+    icon: any;
+    onConfirm: () => void | Promise<void>;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    actionLabel: 'Confirmar',
+    cancelLabel: 'Cancelar',
+    actionVariant: 'info',
+    icon: null,
+    onConfirm: () => {},
+  });
+
+  const confirm = useCallback((options: ConfirmOptions) => {
+    setState({
+      isOpen: true,
+      title: options.title,
+      message: options.message,
+      actionLabel: options.actionLabel || 'Confirmar',
+      cancelLabel: options.cancelLabel || 'Cancelar',
+      actionVariant: options.actionVariant || 'info',
+      icon: options.icon || null,
+      onConfirm: options.onConfirm,
+    });
+  }, []);
+
+  const close = useCallback(() => {
+    setState((prev) => ({ ...prev, isOpen: false }));
+  }, []);
+
+  return {
+    confirmModalProps: {
+      ...state,
+      onClose: close,
+    },
+    confirm,
+    close,
+  };
+}
 
 export default ConfirmModal;
