@@ -1,36 +1,76 @@
-import { jsx as _jsx } from "react/jsx-runtime";
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 // src/ui/Avatar.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { Camera, Loader2 } from 'lucide-react';
 import { clsx } from 'clsx';
-export const Avatar = ({ src, url, fallback = 'Avatar', name, size = 'md', className, glow = false, }) => {
+const THEME_STYLES = {
+    default: {
+        glow: 'bg-[var(--color-brand-primary,#3BAA51)]/40 group-hover:bg-[var(--color-brand-primary,#3BAA51)]/70',
+        border: 'border-[var(--color-brand-primary,#3BAA51)]/50',
+        bg: 'bg-gradient-to-br from-[var(--color-brand-primary,#3BAA51)] to-[var(--color-cosmic-light,#3BBDD9)]',
+        text: 'text-[var(--color-brand-primary,#3BAA51)]',
+    },
+    tripulante: {
+        glow: 'bg-[var(--color-brand-primary,#3BAA51)]/40 group-hover:bg-[var(--color-brand-primary,#3BAA51)]/70',
+        border: 'border-[var(--color-brand-primary,#3BAA51)]/50',
+        bg: 'bg-gradient-to-br from-[var(--color-brand-primary,#3BAA51)] to-[var(--color-cosmic-light,#3BBDD9)]',
+        text: 'text-[var(--color-brand-primary,#3BAA51)]',
+    },
+    comandante: {
+        glow: 'bg-purple-500/50 group-hover:bg-pink-500/70',
+        border: 'border-purple-400/60',
+        bg: 'bg-gradient-to-br from-purple-500 to-pink-500',
+        text: 'text-purple-400',
+    },
+    dependente: {
+        glow: 'bg-[var(--color-cosmic-light,#3BBDD9)]/40 group-hover:bg-[var(--color-cosmic-light,#3BBDD9)]/70',
+        border: 'border-[var(--color-cosmic-light,#3BBDD9)]/50',
+        bg: 'bg-gradient-to-br from-[var(--color-cosmic-light,#3BBDD9)] to-[var(--color-cosmic-blue,#073B4C)]',
+        text: 'text-[var(--color-cosmic-light,#3BBDD9)]',
+    },
+    inativo: {
+        glow: 'bg-red-500/30 group-hover:bg-red-500/50',
+        border: 'border-red-500/40',
+        bg: 'bg-gradient-to-br from-red-500 to-[var(--color-surface-dark,#094559)]',
+        text: 'text-red-400',
+    },
+};
+export const Avatar = ({ src, url, fallback = '?', name, size = 'md', className, glow = true, variant = 'tripulante', editable = false, isCompressing = false, onImageChange, }) => {
     const imageSrc = src || url;
+    const fileInputRef = useRef(null);
     const [hasError, setHasError] = useState(false);
     useEffect(() => {
         setHasError(false);
     }, [imageSrc]);
     const sizes = {
         xs: { box: 'w-6 h-6', text: 'text-[10px]' },
-        sm: { box: 'w-8 h-8 sm:w-9 sm:h-9', text: 'text-xs' },
-        md: { box: 'w-10 h-10 sm:w-12 sm:h-12', text: 'text-sm' },
-        lg: { box: 'w-16 h-16 sm:w-20 sm:h-20', text: 'text-xl' },
-        xl: { box: 'w-24 h-24 sm:w-28 sm:h-28', text: 'text-3xl' },
+        sm: { box: 'w-10 h-10', text: 'text-base' },
+        md: { box: 'w-16 h-16', text: 'text-xl' },
+        lg: { box: 'w-24 h-24 sm:w-28 sm:h-28', text: 'text-4xl' },
+        xl: { box: 'w-32 h-32 sm:w-40 sm:h-40', text: 'text-5xl' },
     };
-    // Extrai iniciais de forma limpa (ex: "Ettê Silva" -> "ES")
     const getInitials = (text) => {
         if (!text)
             return '?';
-        const words = text.trim().split(/\s+/);
+        const trimmed = text.trim();
+        if (!trimmed)
+            return '?';
+        const words = trimmed.split(/\s+/);
         if (words.length === 1)
-            return words[0].slice(0, 2).toUpperCase();
+            return words[0].charAt(0).toUpperCase();
         return (words[0][0] + words[words.length - 1][0]).toUpperCase();
     };
+    const resolvedVariant = variant && variant in THEME_STYLES ? variant : 'default';
+    const theme = THEME_STYLES[resolvedVariant];
+    const label = name || fallback || 'Avatar';
     const initials = getInitials(name || fallback);
     const showImage = Boolean(imageSrc && !hasError);
-    const baseStyles = 'relative flex items-center justify-center rounded-full overflow-hidden shrink-0 select-none font-bold border border-[var(--color-brand-primary,#3BAA51)]/30 bg-[var(--color-surface-dark,#094559)] text-[var(--color-surface-light,#F0F9FF)]';
-    const glowStyle = glow
-        ? 'shadow-[var(--shadow-neon-brand,0_0_15px_rgba(59,170,81,0.3))]'
-        : '';
-    return (_jsx("div", { className: clsx(baseStyles, sizes[size].box, sizes[size].text, glowStyle, className), title: name || fallback, children: showImage ? (_jsx("img", { src: imageSrc || undefined, alt: name || fallback, loading: "lazy", decoding: "async", className: "w-full h-full object-cover", onError: () => setHasError(true) })) : (_jsx("div", { className: "w-full h-full flex items-center justify-center bg-gradient-to-br from-[var(--color-surface-dark,#071A2B)] to-[var(--color-cosmic-void,#040F1A)] text-[var(--color-brand-primary,#3BAA51)]", children: initials })) }));
+    const handleFileChange = (e) => {
+        if (e.target.files && e.target.files[0] && onImageChange) {
+            onImageChange(e.target.files[0]);
+        }
+    };
+    return (_jsxs("div", { className: clsx('relative group shrink-0 inline-flex', editable && !isCompressing && 'cursor-pointer', className), title: label, children: [glow && (_jsx("div", { className: clsx('absolute -inset-1 rounded-full blur-[6px] transition-all duration-500 pointer-events-none', theme.glow) })), _jsx("div", { className: clsx(sizes[size].box, 'rounded-full p-[2px] relative z-10 overflow-hidden flex items-center justify-center transition-all duration-300 shadow-inner select-none', theme.bg), children: _jsxs("div", { className: clsx('w-full h-full rounded-full overflow-hidden bg-[var(--color-cosmic-void,#040F1A)] relative flex items-center justify-center border', theme.border), children: [showImage ? (_jsx("img", { src: imageSrc || undefined, alt: label, loading: "lazy", decoding: "async", onError: () => setHasError(true), className: "w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" })) : (_jsx("span", { className: clsx('font-heading uppercase font-bold tracking-wider', sizes[size].text, theme.text), children: initials })), isCompressing && (_jsx("div", { className: "absolute inset-0 bg-[var(--color-cosmic-void,#040F1A)]/80 backdrop-blur-sm flex items-center justify-center rounded-full z-10", children: _jsx(Loader2, { className: clsx('w-1/3 h-1/3 animate-spin', theme.text) }) }))] }) }), editable && !isCompressing && (_jsxs("label", { className: "absolute inset-0 z-20 rounded-full bg-[var(--color-cosmic-void,#040F1A)]/60 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer backdrop-blur-sm border border-dashed border-white/40", children: [_jsx(Camera, { className: "w-1/3 h-1/3 text-white mb-1 drop-shadow-md" }), _jsx("span", { className: "text-[10px] sm:text-xs text-white font-bold drop-shadow-md", children: "Alterar" }), _jsx("input", { type: "file", accept: "image/*", className: "hidden", onChange: handleFileChange, ref: fileInputRef, disabled: isCompressing })] }))] }));
 };
 export default Avatar;
 //# sourceMappingURL=Avatar.js.map

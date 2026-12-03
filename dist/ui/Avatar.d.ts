@@ -1,5 +1,6 @@
 import React from 'react';
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+export type AvatarVariant = 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'default';
 export interface AvatarProps {
     src?: string | null;
     url?: string | null;
@@ -8,7 +9,10 @@ export interface AvatarProps {
     size?: AvatarSize;
     className?: string;
     glow?: boolean;
-    variant?: string;
+    variant?: AvatarVariant | string;
+    editable?: boolean;
+    isCompressing?: boolean;
+    onImageChange?: (file: File) => void;
 }
 export declare const Avatar: React.FC<AvatarProps>;
 export default Avatar;
