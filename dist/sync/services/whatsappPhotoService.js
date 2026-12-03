@@ -105,8 +105,9 @@ export async function carregarStatusPesquisaWhatsApp(supabaseClient, tableName =
 }
 export async function marcarContatoPesquisadoWhatsApp(pessoaId, status, checkedAtIso, supabaseClient, tableName = 'pessoas') {
     const iso = checkedAtIso || new Date().toISOString();
-    if (!supabaseClient)
-        return iso;
+    if (!supabaseClient || typeof supabaseClient.from !== 'function') {
+        throw new Error('Cliente Supabase inválido ao salvar status de pesquisa WhatsApp.');
+    }
     const { error } = await supabaseClient
         .from(tableName)
         .update({
@@ -372,12 +373,6 @@ export async function buscarFotosWhatsAppModerado(candidates, options) {
                 : lastReason;
         if (finalStatus !== 'error') {
             const checkedAt = new Date().toISOString();
-            try {
-                await marcarContatoPesquisadoWhatsApp(candidate.pessoaId, finalStatus, checkedAt);
-            }
-            catch (persistErr) {
-                console.warn(`Aviso ao persistir status de pesquisa do contato ${candidate.pessoaId}:`, persistErr);
-            }
             await onCandidateChecked?.({
                 pessoaId: candidate.pessoaId,
                 status: finalStatus,

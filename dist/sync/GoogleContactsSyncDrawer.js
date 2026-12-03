@@ -2562,10 +2562,15 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                         waitingSeconds: progress.waitingSeconds,
                     }));
                 },
-                onCandidateChecked: (info) => {
+                onCandidateChecked: async (info) => {
                     if (info.status === 'error')
                         return;
-                    marcarContatoPesquisadoWhatsApp(info.pessoaId, info.status, supabase, tabelaPessoas).catch(console.warn);
+                    try {
+                        await marcarContatoPesquisadoWhatsApp(info.pessoaId, info.status, info.checkedAt, supabase, tabelaPessoas);
+                    }
+                    catch (persistErr) {
+                        console.error(`Erro ao persistir status WhatsApp (${tabelaPessoas}#${info.pessoaId}):`, persistErr);
+                    }
                     setPessoasDb(prev => prev.map(p => String(p.id) === info.pessoaId
                         ? {
                             ...p,

@@ -2849,9 +2849,19 @@ export default function GoogleContactsSyncDrawer({
             waitingSeconds: progress.waitingSeconds,
           }));
         },
-        onCandidateChecked: (info: any) => {
+        onCandidateChecked: async (info: any) => {
           if (info.status === 'error') return;
-          marcarContatoPesquisadoWhatsApp(info.pessoaId, info.status, supabase, tabelaPessoas).catch(console.warn);
+          try {
+            await marcarContatoPesquisadoWhatsApp(
+              info.pessoaId,
+              info.status,
+              info.checkedAt,
+              supabase,
+              tabelaPessoas
+            );
+          } catch (persistErr) {
+            console.error(`Erro ao persistir status WhatsApp (${tabelaPessoas}#${info.pessoaId}):`, persistErr);
+          }
           setPessoasDb(prev =>
             prev.map(p =>
               String(p.id) === info.pessoaId
