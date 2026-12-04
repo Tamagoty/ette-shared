@@ -5,6 +5,15 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.
 
 ---
 
+## [0.5.1] - 2026-12-04
+
+### 🔧 Ajuste Estrutural no `Avatar` e Consolidação de Formatadores / Validadores (`@ette/shared/ui` & `@ette/shared/utils`)
+
+- **`Avatar` (`src/ui/Avatar.tsx`)**: Movidas as classes de dimensão (`sizes[size].box`) para o container externo e definido `w-full h-full` no anel interno. Isso garante proporção circular 1:1 mesmo quando o componente hospedeiro sobrescreve dimensões via `className` (evitando distorção em formato de pílula vertical).
+- **`formatters.ts` / `validators.ts` / `dateUtils.ts`**: Incorporados utilitários compartilhados adicionais (`formatPhone`, `mascaraCelular`, `formatCEP`, `mascaraCEP`, `mascaraCPF`, `formatarHandleRedeSocial`, `removerAcentos`, `sanitizarNomeParaEnvio`, `extrairPrimeiroNome`, `validarDocumento`, `formatarDataHora` e `formatarDataExtenso`) para eliminar duplicação nos repositórios consumidores.
+
+---
+
 ## [0.5.0] - 2026-12-02
 
 ### 🎨 Evolução da UI Base, Módulo de Endereços, Seletor de Pessoas Unificado e Fix de Persistência WhatsApp

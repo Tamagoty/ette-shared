@@ -14,4 +14,8 @@ export declare const isEmailValido: (email: string | null | undefined) => boolea
  * Validação de telefone (10 ou 11 dígitos)
  */
 export declare const isTelefoneValido: (telefone: string | null | undefined) => boolean;
+/**
+ * Validação combinada CPF / CNPJ (campos vazios são aceitos como opcionais)
+ */
+export declare const validarDocumento: (doc: string | null | undefined, tipoPessoa?: "pf" | "pj") => boolean;
 //# sourceMappingURL=validators.d.ts.map

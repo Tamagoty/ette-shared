@@ -88,3 +88,14 @@ export const isTelefoneValido = (telefone: string | null | undefined): boolean =
   const digitos = String(telefone).replace(/\D/g, '');
   return digitos.length >= 10 && digitos.length <= 11;
 };
+
+/**
+ * Validação combinada CPF / CNPJ (campos vazios são aceitos como opcionais)
+ */
+export const validarDocumento = (doc: string | null | undefined, tipoPessoa: 'pf' | 'pj' = 'pf'): boolean => {
+  if (!doc) return true;
+  if (tipoPessoa === 'pj') {
+    return isCnpjValido(doc);
+  }
+  return isCpfValido(doc);
+};

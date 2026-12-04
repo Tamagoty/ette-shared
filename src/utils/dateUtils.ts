@@ -1,17 +1,83 @@
 // src/utils/dateUtils.ts
 
 /**
- * Formata data ISO (YYYY-MM-DD ou ISO String) para exibição brasileira (DD/MM/YYYY)
+ * Formata data ISO (YYYY-MM-DD ou ISO String ou Date) para exibição brasileira (DD/MM/YYYY)
  */
-export const formatarData = (data: string | null | undefined): string => {
-  if (!data) return 'Não informado';
+export const formatarData = (
+  data?: string | Date | null,
+  fallback: string = 'Não informado'
+): string => {
+  if (!data) return fallback;
+
+  if (typeof data === 'string' && data.includes('/')) {
+    return data;
+  }
+
   try {
-    const limpo = data.split('T')[0];
-    const [ano, mes, dia] = limpo.split('-');
-    if (!ano || !mes || !dia) return data;
-    return `${dia.padStart(2, '0')}/${mes.padStart(2, '0')}/${ano}`;
+    if (typeof data === 'string') {
+      const limpo = data.split('T')[0];
+      const parts = limpo.split('-');
+      if (parts.length === 3) {
+        const [ano, mes, dia] = parts;
+        if (ano && mes && dia) {
+          return `${dia.padStart(2, '0')}/${mes.padStart(2, '0')}/${ano}`;
+        }
+      }
+    }
+
+    const d = new Date(data);
+    if (isNaN(d.getTime())) return fallback;
+    const dia = String(d.getDate()).padStart(2, '0');
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const ano = d.getFullYear();
+    return `${dia}/${mes}/${ano}`;
   } catch {
     return 'Data inválida';
+  }
+};
+
+/**
+ * Formata data e hora para DD/MM/YYYY às HH:mm.
+ */
+export const formatarDataHora = (
+  dateString?: string | Date | null,
+  fallback: string = 'Não informada'
+): string => {
+  if (!dateString) return fallback;
+
+  try {
+    const d = new Date(dateString);
+    if (isNaN(d.getTime())) return fallback;
+
+    const dia = String(d.getDate()).padStart(2, '0');
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const ano = d.getFullYear();
+    const hora = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${dia}/${mes}/${ano} às ${hora}:${min}`;
+  } catch {
+    return fallback;
+  }
+};
+
+/**
+ * Formata data por extenso: "26 de abril de 2026".
+ */
+export const formatarDataExtenso = (
+  dateString?: string | Date | null,
+  fallback: string = 'Não informada'
+): string => {
+  if (!dateString) return fallback;
+  try {
+    const d = new Date(dateString);
+    if (isNaN(d.getTime())) return fallback;
+    return new Intl.DateTimeFormat('pt-BR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(d);
+  } catch {
+    return fallback;
   }
 };
 

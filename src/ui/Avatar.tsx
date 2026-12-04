@@ -111,7 +111,8 @@ export const Avatar: React.FC<AvatarProps> = ({
   return (
     <div
       className={clsx(
-        'relative group shrink-0 inline-flex',
+        'relative group shrink-0 inline-flex items-center justify-center rounded-full',
+        sizes[size].box,
         editable && !isCompressing && 'cursor-pointer',
         className
       )}
@@ -130,8 +131,7 @@ export const Avatar: React.FC<AvatarProps> = ({
       {/* 2. Anel com gradiente */}
       <div
         className={clsx(
-          sizes[size].box,
-          'rounded-full p-[2px] relative z-10 overflow-hidden flex items-center justify-center transition-all duration-300 shadow-inner select-none',
+          'w-full h-full rounded-full p-[2px] relative z-10 overflow-hidden flex items-center justify-center transition-all duration-300 shadow-inner select-none',
           theme.bg
         )}
       >

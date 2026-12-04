@@ -91,4 +91,15 @@ export const isTelefoneValido = (telefone) => {
     const digitos = String(telefone).replace(/\D/g, '');
     return digitos.length >= 10 && digitos.length <= 11;
 };
+/**
+ * Validação combinada CPF / CNPJ (campos vazios são aceitos como opcionais)
+ */
+export const validarDocumento = (doc, tipoPessoa = 'pf') => {
+    if (!doc)
+        return true;
+    if (tipoPessoa === 'pj') {
+        return isCnpjValido(doc);
+    }
+    return isCpfValido(doc);
+};
 //# sourceMappingURL=validators.js.map

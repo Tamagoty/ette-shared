@@ -115,3 +115,117 @@ export const converterMoedaParaNumero = (valorStr: string | null | undefined): n
 export const aplicarMascara = (valor: string, mascara: (valor: string) => string): string => {
   return mascara(valor);
 };
+
+/**
+ * Máscara progressiva de CPF: 000.000.000-00
+ */
+export const mascaraCPF = formatarCPF;
+
+/**
+ * Máscara progressiva de Telefone / Celular: (74) 9.9979-6574 ou (74) 3641-1234
+ */
+export const formatPhone = (value?: string | number | null): string => {
+  if (!value && value !== 0) return '';
+  let limpo = String(value).replace(/\D/g, '');
+
+  if (limpo.startsWith('55') && limpo.length > 11) {
+    limpo = limpo.substring(2);
+  }
+  if (limpo.startsWith('0') && limpo.length > 10) {
+    limpo = limpo.substring(1);
+  }
+
+  if (limpo.length > 11) limpo = limpo.slice(0, 11);
+
+  if (limpo.length <= 2) return limpo;
+  if (limpo.length <= 6) return `(${limpo.slice(0, 2)}) ${limpo.slice(2)}`;
+  if (limpo.length <= 10) return `(${limpo.slice(0, 2)}) ${limpo.slice(2, 6)}-${limpo.slice(6)}`;
+  return `(${limpo.slice(0, 2)}) ${limpo.slice(2, 3)}.${limpo.slice(3, 7)}-${limpo.slice(7)}`;
+};
+
+export const mascaraCelular = formatPhone;
+
+/**
+ * Máscara progressiva de CEP com ponto: 44.910-365
+ */
+export const formatCEP = (value?: string | number | null): string => {
+  if (!value && value !== 0) return '';
+  const v = String(value).replace(/\D/g, '').slice(0, 8);
+
+  if (v.length <= 2) return v;
+  if (v.length <= 5) return `${v.slice(0, 2)}.${v.slice(2)}`;
+  return `${v.slice(0, 2)}.${v.slice(2, 5)}-${v.slice(5)}`;
+};
+
+export const mascaraCEP = formatCEP;
+
+/**
+ * Formata contatos (Telefone/Celular com máscara, @instagram, @tiktok, @whatsapp ou celular, URLs)
+ */
+export const formatarHandleRedeSocial = (tipo: string, valor: string): string => {
+  if (!valor) return '';
+  const limpo = valor.trim();
+
+  if (tipo === 'celular' || tipo === 'telefone') {
+    return formatPhone(limpo);
+  }
+
+  if (tipo === 'instagram' || tipo === 'tiktok') {
+    if (limpo.length > 0 && !limpo.startsWith('@')) {
+      return `@${limpo.replace(/\s+/g, '')}`;
+    }
+    return limpo.replace(/\s+/g, '');
+  }
+
+  if (tipo === 'whatsapp') {
+    if (limpo.startsWith('@')) {
+      return limpo.replace(/\s+/g, '');
+    }
+    if (/^[a-zA-Z]/.test(limpo)) {
+      return `@${limpo.replace(/\s+/g, '')}`;
+    }
+    if (/^\d/.test(limpo) || /^\(\d/.test(limpo)) {
+      return formatPhone(limpo);
+    }
+    return limpo;
+  }
+
+  if (tipo === 'site' || tipo === 'website') {
+    if (limpo.length > 0 && !limpo.startsWith('http://') && !limpo.startsWith('https://')) {
+      return `https://${limpo}`;
+    }
+    return limpo;
+  }
+
+  return limpo;
+};
+
+/**
+ * Remove acentos e converte para minúsculas (útil para buscas locais)
+ */
+export const removerAcentos = (texto: string | null | undefined): string => {
+  if (!texto) return '';
+  return String(texto)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+};
+
+/**
+ * Sanitiza o nome do cliente removendo sufixos numéricos usados para diferenciar homônimos
+ * Ex: "Pedro Exemplo (1)" -> "Pedro Exemplo"
+ */
+export const sanitizarNomeParaEnvio = (nome?: string | null): string => {
+  if (!nome) return '';
+  return nome
+    .replace(/\s*(\(\s*\d+\s*\)|\[\s*\d+\s*\]|-\s*\d+|#\s*\d+)\s*$/gi, '')
+    .trim();
+};
+
+/**
+ * Retorna o primeiro nome sanitizado para mensagens
+ */
+export const extrairPrimeiroNome = (nome?: string | null): string => {
+  const limpo = sanitizarNomeParaEnvio(nome);
+  return limpo ? limpo.split(' ')[0] : '';
+};

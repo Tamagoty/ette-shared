@@ -42,4 +42,35 @@ export declare const converterMoedaParaNumero: (valorStr: string | null | undefi
  * Aplica máscara genérica customizada
  */
 export declare const aplicarMascara: (valor: string, mascara: (valor: string) => string) => string;
+/**
+ * Máscara progressiva de CPF: 000.000.000-00
+ */
+export declare const mascaraCPF: (cpfUnmasked: string | number | null | undefined) => string;
+/**
+ * Máscara progressiva de Telefone / Celular: (74) 9.9979-6574 ou (74) 3641-1234
+ */
+export declare const formatPhone: (value?: string | number | null) => string;
+export declare const mascaraCelular: (value?: string | number | null) => string;
+/**
+ * Máscara progressiva de CEP com ponto: 44.910-365
+ */
+export declare const formatCEP: (value?: string | number | null) => string;
+export declare const mascaraCEP: (value?: string | number | null) => string;
+/**
+ * Formata contatos (Telefone/Celular com máscara, @instagram, @tiktok, @whatsapp ou celular, URLs)
+ */
+export declare const formatarHandleRedeSocial: (tipo: string, valor: string) => string;
+/**
+ * Remove acentos e converte para minúsculas (útil para buscas locais)
+ */
+export declare const removerAcentos: (texto: string | null | undefined) => string;
+/**
+ * Sanitiza o nome do cliente removendo sufixos numéricos usados para diferenciar homônimos
+ * Ex: "Pedro Exemplo (1)" -> "Pedro Exemplo"
+ */
+export declare const sanitizarNomeParaEnvio: (nome?: string | null) => string;
+/**
+ * Retorna o primeiro nome sanitizado para mensagens
+ */
+export declare const extrairPrimeiroNome: (nome?: string | null) => string;
 //# sourceMappingURL=formatters.d.ts.map
