@@ -1,0 +1,27 @@
+import React from 'react';
+import type { ContatoCanonico, PessoaCanonica } from '../types.js';
+export interface PessoaCardProps {
+    pessoa: PessoaCanonica;
+    /** Clique em qualquer parte do card abre os detalhes */
+    onClickDetalhes?: (pessoa: PessoaCanonica) => void;
+    onEditar?: (pessoa: PessoaCanonica) => void;
+    onToggleStatus?: (pessoa: PessoaCanonica, novoAtivo: boolean) => void | Promise<void>;
+    /** Ativa/desativa rapidamente o telefone principal direto no card */
+    onToggleTelefone?: (pessoa: PessoaCanonica, contato: ContatoCanonico, novoAtivo: boolean) => void | Promise<void>;
+    onExcluir?: (pessoa: PessoaCanonica) => void;
+    /** Quando passado, o Avatar funciona como checkbox de seleção */
+    selected?: boolean;
+    onToggleSelect?: (pessoa: PessoaCanonica) => void;
+    /** Exibe badge PF/PJ à frente do nome */
+    mostrarBadgeTipo?: boolean;
+    /** Destaca card esmaecido/vermelho quando não há telefone próprio nem familiar ativo */
+    destacarSemContatoAtivo?: boolean;
+    /** Slot para badges extras específicos de cada app */
+    renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+    /** Slot para botões extras na barra lateral direita (ex: marcar cadastro Ok) */
+    renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
+    className?: string;
+}
+export declare const PessoaCard: React.FC<PessoaCardProps>;
+export default PessoaCard;
+//# sourceMappingURL=PessoaCard.d.ts.map

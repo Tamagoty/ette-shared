@@ -13,6 +13,7 @@ export interface AvatarProps {
     editable?: boolean;
     isCompressing?: boolean;
     onImageChange?: (file: File) => void;
+    onImageRemove?: () => void;
 }
 export declare const Avatar: React.FC<AvatarProps>;
 export default Avatar;

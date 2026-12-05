@@ -12,15 +12,27 @@ export interface EnderecoBase {
   totalMoradores?: number;
 }
 
+export interface MoradorContatoAlternativo {
+  nome: string;
+  telefone: string;
+  tipo?: string;
+  ativo?: boolean;
+  solicitouRemocao?: boolean;
+}
+
 export interface MoradorBase {
   id: string;
   nome: string;
   apelido?: string | null;
   avatarUrl?: string | null;
   ativo?: boolean;
+  solicitouRemocao?: boolean;
+  telefone?: string | null;
+  contatoAlternativo?: MoradorContatoAlternativo | null;
   categoria?: string | null;
   numero?: string | null;
   complemento?: string | null;
+  raw?: Record<string, any>;
 }
 
 export interface ViaCepResponse {
@@ -46,20 +58,39 @@ export const mascaraCEPPonto = (valor?: string | null): string => {
  * Suporta tanto o retorno de cards (cidade_nome / estado_uf) quanto joins aninhados (cidade.nome / cidade.estado.uf).
  */
 export const adaptarEnderecoVV = (registro: Record<string, any>): EnderecoBase => {
+  const logObj =
+    registro.logradouro && typeof registro.logradouro === 'object'
+      ? (registro.logradouro as Record<string, any>)
+      : null;
+
+  const cepBruto = logObj?.cep ?? registro.cep ?? null;
+  const ruaBruta =
+    logObj?.rua ??
+    (typeof registro.logradouro === 'string' ? registro.logradouro : null) ??
+    registro.rua ??
+    '';
+  const bairroBruto = logObj?.bairro ?? registro.bairro ?? null;
+  const cidadeObj = logObj?.cidade ?? registro.cidade ?? null;
+  const cidadeBruta =
+    registro.cidade_nome ||
+    logObj?.cidade_nome ||
+    (typeof cidadeObj === 'object' && cidadeObj !== null ? cidadeObj.nome : null) ||
+    (typeof cidadeObj === 'string' ? cidadeObj : null) ||
+    null;
+  const ufBruta =
+    registro.estado_uf ||
+    logObj?.estado_uf ||
+    (typeof cidadeObj === 'object' && cidadeObj !== null ? cidadeObj.estado?.uf : null) ||
+    registro.uf ||
+    null;
+
   return {
-    id: registro.id ? String(registro.id) : undefined,
-    cep: registro.cep ? String(registro.cep) : null,
-    logradouro: String(registro.rua || registro.logradouro || ''),
-    bairro: registro.bairro ? String(registro.bairro) : null,
-    cidade:
-      registro.cidade_nome ||
-      registro.cidade?.nome ||
-      (typeof registro.cidade === 'string' ? registro.cidade : null),
-    uf:
-      registro.estado_uf ||
-      registro.cidade?.estado?.uf ||
-      registro.uf ||
-      null,
+    id: registro.id ? String(registro.id) : logObj?.id ? String(logObj.id) : undefined,
+    cep: cepBruto ? String(cepBruto) : null,
+    logradouro: String(ruaBruta || ''),
+    bairro: bairroBruto ? String(bairroBruto) : null,
+    cidade: cidadeBruta ? String(cidadeBruta) : null,
+    uf: ufBruta ? String(ufBruta) : null,
     numero: registro.numero != null ? String(registro.numero) : null,
     complemento: registro.complemento != null ? String(registro.complemento) : null,
     totalMoradores:
@@ -179,40 +210,79 @@ export const buscarCepViaCep = async (cep: string): Promise<ViaCepResponse> => {
 /**
  * Adapter para moradores do Vai e Volta (VV)
  */
-export const adaptarMoradorVV = (registro: Record<string, any>): MoradorBase => ({
-  id: String(registro.id),
-  nome: String(registro.nome || ''),
-  apelido: registro.apelido || null,
-  avatarUrl: registro.avatar_path || registro.avatar_url || null,
-  ativo: registro.ativo !== false,
-  categoria: registro.tipo_pessoa || 'tripulante',
-  numero: registro.numero != null ? String(registro.numero) : null,
-  complemento: registro.complemento != null ? String(registro.complemento) : null,
-});
+export const adaptarMoradorVV = (
+  registro: Record<string, any>,
+  resolverAvatarUrl?: (path: string | null | undefined) => string | null
+): MoradorBase => {
+  const avatarBruto = registro.avatar_path || registro.avatar_url || null;
+  return {
+    id: String(registro.id),
+    nome: String(registro.nome || ''),
+    apelido: registro.apelido || null,
+    avatarUrl: resolverAvatarUrl ? resolverAvatarUrl(avatarBruto) : avatarBruto,
+    ativo: registro.ativo !== false,
+    solicitouRemocao: Boolean(registro.solicitou_remocao),
+    telefone: registro.telefone || registro.celular || registro.whatsapp || null,
+    contatoAlternativo: null,
+    categoria: registro.tipo_pessoa || 'tripulante',
+    numero: registro.numero != null ? String(registro.numero) : null,
+    complemento: registro.complemento != null ? String(registro.complemento) : null,
+    raw: registro,
+  };
+};
 
 /**
  * Adapter para moradores do PostaCanga (PC)
  */
-export const adaptarMoradorPC = (registro: Record<string, any>): MoradorBase => ({
-  id: String(registro.id),
-  nome: String(registro.full_name || registro.nome || ''),
-  apelido: registro.nickname || registro.apelido || null,
-  avatarUrl: registro.caminho_avatar || registro.avatar_url || null,
-  ativo: registro.status !== 'inativo' && registro.ativo !== false,
-  categoria: registro.customer_type || 'cliente',
-  numero:
-    registro.number != null
-      ? String(registro.number)
-      : registro.numero != null
-      ? String(registro.numero)
-      : null,
-  complemento:
-    registro.complement != null
-      ? String(registro.complement)
-      : registro.complemento != null
-      ? String(registro.complemento)
-      : null,
-});
+export const adaptarMoradorPC = (
+  registro: Record<string, any>,
+  resolverAvatarUrl?: (path: string | null | undefined) => string | null
+): MoradorBase => {
+  const avatarBruto = registro.caminho_avatar || registro.avatar_url || null;
+  const rel = registro.active_relative;
+  const contatoAlternativo: MoradorContatoAlternativo | null =
+    rel && rel.cellphone
+      ? {
+          nome: String(rel.full_name || ''),
+          telefone: String(rel.cellphone),
+          tipo: rel.relationship_type ? 'Familiar' : 'Contato',
+          ativo: rel.is_active !== false,
+          solicitouRemocao: Boolean(rel.solicitou_remocao),
+        }
+      : null;
+
+  return {
+    id: String(registro.id),
+    nome: String(registro.full_name || registro.nome || ''),
+    apelido: registro.nickname || registro.apelido || null,
+    avatarUrl: resolverAvatarUrl ? resolverAvatarUrl(avatarBruto) : avatarBruto,
+    ativo:
+      registro.is_active !== undefined
+        ? Boolean(registro.is_active)
+        : registro.status !== 'inativo' && registro.ativo !== false,
+    solicitouRemocao: Boolean(registro.solicitou_remocao),
+    telefone: registro.cellphone || registro.telefone || null,
+    contatoAlternativo,
+    categoria: registro.customer_type || 'cliente',
+    numero:
+      registro.address_number != null
+        ? String(registro.address_number)
+        : registro.number != null
+        ? String(registro.number)
+        : registro.numero != null
+        ? String(registro.numero)
+        : null,
+    complemento:
+      registro.address_complement != null
+        ? String(registro.address_complement)
+        : registro.complement != null
+        ? String(registro.complement)
+        : registro.complemento != null
+        ? String(registro.complemento)
+        : null,
+    raw: registro,
+  };
+};
 
 /**
  * Formata um EnderecoBase em uma linha legível (ex: "Rua A, 120 (Apto 2) - Centro, Salvador/BA")

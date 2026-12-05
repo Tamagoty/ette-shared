@@ -1,0 +1,134 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+// src/pessoas/sections/PixSection.tsx
+import { useMemo } from 'react';
+import { Plus, Trash2, Star, KeyRound, Sparkles } from 'lucide-react';
+import { clsx } from 'clsx';
+import { formatarCPF, mascaraCNPJ, formatPhone } from '../../utils/formatters.js';
+const LABELS_PIX = {
+    cpf: 'CPF',
+    cnpj: 'CNPJ',
+    telefone: 'Telefone',
+    email: 'E-mail',
+    aleatoria: 'Chave Aleatória',
+};
+const PLACEHOLDERS_PIX = {
+    cpf: '000.000.000-00',
+    cnpj: '00.000.000/0000-00',
+    telefone: '(00) 90000-0000',
+    email: 'nome@exemplo.com',
+    aleatoria: 'Cole a chave aleatória (EVP)...',
+};
+export const formatarChavePix = (tipo, valor) => {
+    switch (tipo) {
+        case 'cpf':
+            return formatarCPF(valor);
+        case 'cnpj':
+            return mascaraCNPJ(valor);
+        case 'telefone':
+            return formatPhone(valor);
+        case 'email':
+            return valor.trim().toLowerCase();
+        case 'aleatoria':
+        default:
+            return valor.trim();
+    }
+};
+const normalizarChaveComparacao = (tipo, valor) => {
+    if (tipo === 'cpf' || tipo === 'cnpj' || tipo === 'telefone') {
+        return valor.replace(/\D/g, '');
+    }
+    return valor.trim().toLowerCase();
+};
+export const PixSection = ({ chaves, onChange, modo = 'multiplos', sugestoes, titulo = 'Chaves PIX', disabled = false, }) => {
+    const podeAdicionarMais = modo === 'multiplos' || chaves.length === 0;
+    // Monta lista de atalhos inteligentes a partir dos dados já preenchidos no formulário
+    const atalhosDisponiveis = useMemo(() => {
+        const itens = [];
+        const docLimpo = String(sugestoes?.cpfCnpj || '').replace(/\D/g, '');
+        if (docLimpo.length === 11) {
+            itens.push({
+                label: `Usar CPF (${formatarCPF(docLimpo)})`,
+                tipo: 'cpf',
+                valor: formatarCPF(docLimpo),
+            });
+        }
+        else if (docLimpo.length === 14) {
+            itens.push({
+                label: `Usar CNPJ (${mascaraCNPJ(docLimpo)})`,
+                tipo: 'cnpj',
+                valor: mascaraCNPJ(docLimpo),
+            });
+        }
+        const telsUnicos = new Set();
+        (sugestoes?.telefones || []).forEach((tel) => {
+            const limpo = String(tel || '').replace(/\D/g, '');
+            if (limpo.length >= 10 && !telsUnicos.has(limpo)) {
+                telsUnicos.add(limpo);
+                const fmt = formatPhone(limpo);
+                itens.push({ label: `Usar Tel (${fmt})`, tipo: 'telefone', valor: fmt });
+            }
+        });
+        const emailsUnicos = new Set();
+        (sugestoes?.emails || []).forEach((em) => {
+            const limpo = String(em || '').trim().toLowerCase();
+            if (limpo.includes('@') && !emailsUnicos.has(limpo)) {
+                emailsUnicos.add(limpo);
+                itens.push({ label: `Usar E-mail (${limpo})`, tipo: 'email', valor: limpo });
+            }
+        });
+        // Filtra atalhos que já estão cadastrados na lista de chaves PIX
+        return itens.filter((atalho) => {
+            const alvo = normalizarChaveComparacao(atalho.tipo, atalho.valor);
+            return !chaves.some((c) => c.tipo === atalho.tipo && normalizarChaveComparacao(c.tipo, c.chave) === alvo);
+        });
+    }, [sugestoes, chaves]);
+    const handleAdicionar = (tipo = 'cpf', valor = '') => {
+        const nova = {
+            tipo,
+            chave: valor ? formatarChavePix(tipo, valor) : '',
+            rotulo: '',
+            principal: chaves.length === 0,
+        };
+        if (modo === 'unico') {
+            onChange([{ ...nova, principal: true }]);
+        }
+        else {
+            onChange([...chaves, nova]);
+        }
+    };
+    const handleAtualizar = (index, patch) => {
+        const proximas = chaves.map((item, idx) => {
+            if (idx !== index)
+                return item;
+            const tipoFinal = patch.tipo ?? item.tipo;
+            const valorBruto = patch.chave !== undefined ? patch.chave : item.chave;
+            const valorFormatado = patch.chave !== undefined || patch.tipo !== undefined
+                ? formatarChavePix(tipoFinal, valorBruto)
+                : valorBruto;
+            return {
+                ...item,
+                ...patch,
+                tipo: tipoFinal,
+                chave: valorFormatado,
+            };
+        });
+        onChange(proximas);
+    };
+    const handleDefinirPrincipal = (index) => {
+        onChange(chaves.map((item, idx) => ({ ...item, principal: idx === index })));
+    };
+    const handleRemover = (index) => {
+        const proximas = chaves.filter((_, idx) => idx !== index);
+        if (proximas.length > 0 && !proximas.some((c) => c.principal)) {
+            proximas[0] = { ...proximas[0], principal: true };
+        }
+        onChange(proximas);
+    };
+    return (_jsxs("div", { className: "space-y-3", children: [_jsxs("div", { className: "flex items-center justify-between gap-2 flex-wrap", children: [_jsxs("h3", { className: "text-xs font-bold uppercase tracking-wider text-cosmic-light flex items-center gap-2", children: [_jsx(KeyRound, { className: "w-4 h-4 text-emerald-400" }), " ", titulo] }), podeAdicionarMais && (_jsxs("button", { type: "button", onClick: () => handleAdicionar(), disabled: disabled, className: "text-xs font-bold text-emerald-400 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all disabled:opacity-50", children: [_jsx(Plus, { className: "w-3.5 h-3.5" }), " Adicionar Chave PIX"] }))] }), atalhosDisponiveis.length > 0 && !disabled && (_jsxs("div", { className: "flex flex-wrap items-center gap-1.5 bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-2.5", children: [_jsxs("span", { className: "text-[10px] font-bold uppercase tracking-wider text-emerald-400/90 flex items-center gap-1 mr-1", children: [_jsx(Sparkles, { className: "w-3 h-3" }), " Preencher r\u00E1pido:"] }), atalhosDisponiveis.map((atalho) => (_jsxs("button", { type: "button", onClick: () => handleAdicionar(atalho.tipo, atalho.valor), className: "text-[11px] font-medium text-surface-light bg-surface-dark/80 hover:bg-emerald-500/20 hover:text-emerald-300 border border-cosmic-light/20 hover:border-emerald-500/40 px-2.5 py-1 rounded-lg transition-all", children: ["+ ", atalho.label] }, `${atalho.tipo}-${atalho.valor}`)))] })), chaves.length === 0 ? (_jsx("div", { className: "text-center py-4 px-4 rounded-2xl border border-dashed border-cosmic-light/20 bg-cosmic-void/20 text-xs text-cosmic-light/60", children: "Nenhuma chave PIX cadastrada." })) : (_jsx("div", { className: "space-y-2.5", children: chaves.map((item, index) => (_jsxs("div", { className: clsx('p-3 rounded-2xl border bg-cosmic-void/40 transition-all flex flex-col sm:flex-row gap-2 items-stretch sm:items-center', item.principal
+                        ? 'border-emerald-500/40 bg-emerald-500/5'
+                        : 'border-cosmic-light/15'), children: [_jsx("select", { value: item.tipo, disabled: disabled, onChange: (e) => handleAtualizar(index, { tipo: e.target.value }), className: "sm:w-36 bg-surface-dark border border-cosmic-light/20 rounded-xl px-2.5 py-2 text-xs text-surface-light focus:outline-none focus:border-emerald-400 shrink-0", children: Object.keys(LABELS_PIX).map((t) => (_jsx("option", { value: t, children: LABELS_PIX[t] }, t))) }), _jsx("input", { type: "text", value: item.chave, disabled: disabled, onChange: (e) => handleAtualizar(index, { chave: e.target.value }), placeholder: PLACEHOLDERS_PIX[item.tipo], className: "flex-1 bg-surface-dark border border-cosmic-light/20 rounded-xl px-3 py-2 text-sm font-mono text-surface-light focus:outline-none focus:border-emerald-400" }), modo === 'multiplos' && (_jsx("input", { type: "text", value: item.rotulo || '', disabled: disabled, onChange: (e) => handleAtualizar(index, { rotulo: e.target.value }), placeholder: "Banco / R\u00F3tulo", className: "sm:w-32 bg-surface-dark border border-cosmic-light/20 rounded-xl px-3 py-2 text-xs text-cosmic-light focus:outline-none focus:border-emerald-400" })), _jsxs("div", { className: "flex items-center gap-1 justify-end shrink-0", children: [modo === 'multiplos' && (_jsx("button", { type: "button", disabled: disabled, onClick: () => handleDefinirPrincipal(index), title: item.principal ? 'Chave PIX principal' : 'Marcar como principal', className: clsx('p-2 rounded-lg transition-colors border', item.principal
+                                        ? 'text-stellar-yellow bg-stellar-yellow/10 border-stellar-yellow/30'
+                                        : 'text-cosmic-light/50 border-transparent hover:text-stellar-yellow hover:bg-white/5'), children: _jsx(Star, { className: clsx('w-4 h-4', item.principal && 'fill-stellar-yellow') }) })), _jsx("button", { type: "button", disabled: disabled, onClick: () => handleRemover(index), title: "Remover chave PIX", className: "p-2 rounded-lg text-cosmic-light/60 hover:text-red-400 hover:bg-red-400/10 transition-colors", children: _jsx(Trash2, { className: "w-4 h-4" }) })] })] }, item.id || `pix-${index}`))) }))] }));
+};
+export default PixSection;
+//# sourceMappingURL=PixSection.js.map

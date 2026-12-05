@@ -1,6 +1,6 @@
 // src/ui/Avatar.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, Loader2 } from 'lucide-react';
+import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { clsx } from 'clsx';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -18,6 +18,7 @@ export interface AvatarProps {
   editable?: boolean;
   isCompressing?: boolean;
   onImageChange?: (file: File) => void;
+  onImageRemove?: () => void;
 }
 
 const THEME_STYLES: Record<
@@ -68,6 +69,7 @@ export const Avatar: React.FC<AvatarProps> = ({
   editable = false,
   isCompressing = false,
   onImageChange,
+  onImageRemove,
 }) => {
   const imageSrc = src || url;
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -188,6 +190,23 @@ export const Avatar: React.FC<AvatarProps> = ({
             disabled={isCompressing}
           />
         </label>
+      )}
+
+      {/* 5. Botão de Remover Foto Existente */}
+      {editable && showImage && onImageRemove && !isCompressing && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            onImageRemove();
+          }}
+          title="Remover foto"
+          className="absolute -bottom-1 -right-1 z-30 p-1.5 rounded-full bg-red-500 hover:bg-red-600 text-white shadow-lg border-2 border-[var(--color-surface-dark,#094559)] transition-transform hover:scale-110"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
       )}
     </div>
   );

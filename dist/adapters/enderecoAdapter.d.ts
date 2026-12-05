@@ -9,15 +9,26 @@ export interface EnderecoBase {
     complemento?: string | null;
     totalMoradores?: number;
 }
+export interface MoradorContatoAlternativo {
+    nome: string;
+    telefone: string;
+    tipo?: string;
+    ativo?: boolean;
+    solicitouRemocao?: boolean;
+}
 export interface MoradorBase {
     id: string;
     nome: string;
     apelido?: string | null;
     avatarUrl?: string | null;
     ativo?: boolean;
+    solicitouRemocao?: boolean;
+    telefone?: string | null;
+    contatoAlternativo?: MoradorContatoAlternativo | null;
     categoria?: string | null;
     numero?: string | null;
     complemento?: string | null;
+    raw?: Record<string, any>;
 }
 export interface ViaCepResponse {
     encontrado: boolean;
@@ -49,11 +60,11 @@ export declare const buscarCepViaCep: (cep: string) => Promise<ViaCepResponse>;
 /**
  * Adapter para moradores do Vai e Volta (VV)
  */
-export declare const adaptarMoradorVV: (registro: Record<string, any>) => MoradorBase;
+export declare const adaptarMoradorVV: (registro: Record<string, any>, resolverAvatarUrl?: (path: string | null | undefined) => string | null) => MoradorBase;
 /**
  * Adapter para moradores do PostaCanga (PC)
  */
-export declare const adaptarMoradorPC: (registro: Record<string, any>) => MoradorBase;
+export declare const adaptarMoradorPC: (registro: Record<string, any>, resolverAvatarUrl?: (path: string | null | undefined) => string | null) => MoradorBase;
 /**
  * Formata um EnderecoBase em uma linha legível (ex: "Rua A, 120 (Apto 2) - Centro, Salvador/BA")
  */

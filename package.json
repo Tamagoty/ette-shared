@@ -40,6 +40,11 @@
       "import": "./dist/enderecos/index.js",
       "default": "./dist/enderecos/index.js"
     },
+    "./pessoas": {
+      "types": "./dist/pessoas/index.d.ts",
+      "import": "./dist/pessoas/index.js",
+      "default": "./dist/pessoas/index.js"
+    },
     "./adapters": {
       "types": "./dist/adapters/index.d.ts",
       "import": "./dist/adapters/index.js",
