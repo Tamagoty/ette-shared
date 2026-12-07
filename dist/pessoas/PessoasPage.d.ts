@@ -42,6 +42,11 @@ export interface PessoasPageProps {
         onEditar: (pessoa: PessoaCanonica) => void;
         recarregar: () => void;
     }) => React.ReactNode;
+    /** Permite abrir a ficha de detalhes de um ID específico vindo de outra rota (ex: EnderecosPage) */
+    abrirDetalhesId?: string | null;
+    onLimparAbrirDetalhesId?: () => void;
+    /** Chave incremental opcional para forçar recarregamento externo de tags e pessoas */
+    refreshKey?: number;
 }
 export declare const PessoasPage: React.FC<PessoasPageProps>;
 export default PessoasPage;

@@ -5,6 +5,7 @@ export interface IdentificacaoSectionProps {
     onChange: (patch: Partial<PessoaCanonica>) => void;
     suportarPJ?: boolean;
     suportarRG?: boolean;
+    suportarStatusBloqueado?: boolean;
     onImageChange?: (file: File) => void;
     onImageRemove?: () => void;
     isCompressingAvatar?: boolean;

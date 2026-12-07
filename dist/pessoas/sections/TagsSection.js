@@ -1,7 +1,11 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { Tag as TagIcon, Check } from 'lucide-react';
+// src/pessoas/sections/TagsSection.tsx
+import { useState } from 'react';
+import { Tag as TagIcon, Check, Plus, Loader2 } from 'lucide-react';
 import { clsx } from 'clsx';
-export const TagsSection = ({ tagsDisponiveis, tagsSelecionadas, onChange, titulo = 'Tags / Etiquetas', disabled = false, }) => {
+export const TagsSection = ({ tagsDisponiveis, tagsSelecionadas, onChange, onCreateTag, titulo = 'Tags / Etiquetas', disabled = false, }) => {
+    const [novaTag, setNovaTag] = useState('');
+    const [criando, setCriando] = useState(false);
     const selecionadasIds = new Set(tagsSelecionadas.map((t) => t.id));
     const toggleTag = (tag) => {
         if (selecionadasIds.has(tag.id)) {
@@ -11,7 +15,22 @@ export const TagsSection = ({ tagsDisponiveis, tagsSelecionadas, onChange, titul
             onChange([...tagsSelecionadas, tag]);
         }
     };
-    if (tagsDisponiveis.length === 0)
+    const handleCriar = async () => {
+        if (!onCreateTag || !novaTag.trim() || criando)
+            return;
+        setCriando(true);
+        try {
+            const criada = await onCreateTag(novaTag.trim());
+            setNovaTag('');
+            if (criada && !selecionadasIds.has(criada.id)) {
+                onChange([...tagsSelecionadas, criada]);
+            }
+        }
+        finally {
+            setCriando(false);
+        }
+    };
+    if (tagsDisponiveis.length === 0 && !onCreateTag)
         return null;
     return (_jsxs("div", { className: "space-y-2.5", children: [_jsxs("h3", { className: "text-xs font-bold uppercase tracking-wider text-cosmic-light flex items-center gap-2", children: [_jsx(TagIcon, { className: "w-4 h-4 text-brand-primary" }), " ", titulo] }), _jsx("div", { className: "flex flex-wrap gap-2", children: tagsDisponiveis.map((tag) => {
                     const ativa = selecionadasIds.has(tag.id);
@@ -24,7 +43,12 @@ export const TagsSection = ({ tagsDisponiveis, tagsSelecionadas, onChange, titul
                             : undefined, className: clsx('inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all disabled:opacity-50', ativa
                             ? 'bg-brand-primary/15 border-brand-primary text-brand-primary shadow-sm'
                             : 'bg-cosmic-void/40 border-cosmic-light/20 text-cosmic-light hover:border-cosmic-light/40 hover:text-surface-light'), children: [ativa && _jsx(Check, { className: "w-3.5 h-3.5" }), tag.emoji && _jsx("span", { children: tag.emoji }), _jsx("span", { children: tag.nome })] }, tag.id));
-                }) })] }));
+                }) }), onCreateTag && (_jsxs("div", { className: "flex items-center gap-2 pt-1", children: [_jsx("input", { type: "text", disabled: disabled || criando, value: novaTag, onChange: (e) => setNovaTag(e.target.value), onKeyDown: (e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleCriar();
+                            }
+                        }, placeholder: "Nova etiqueta r\u00E1pida...", className: "bg-surface-dark/70 border border-cosmic-light/20 rounded-xl px-3 py-1.5 text-xs text-surface-light focus:outline-none focus:border-brand-primary w-52" }), _jsxs("button", { type: "button", disabled: disabled || criando || !novaTag.trim(), onClick: handleCriar, className: "inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-primary/15 text-brand-primary border border-brand-primary/30 hover:bg-brand-primary hover:text-white transition-all disabled:opacity-40", children: [criando ? _jsx(Loader2, { className: "w-3.5 h-3.5 animate-spin" }) : _jsx(Plus, { className: "w-3.5 h-3.5" }), "Criar"] })] }))] }));
 };
 export default TagsSection;
 //# sourceMappingURL=TagsSection.js.map

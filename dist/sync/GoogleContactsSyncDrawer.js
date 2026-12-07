@@ -1,6 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 // src/sync/GoogleContactsSyncDrawer.tsx
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Loader2, X, RefreshCw, CheckCircle2, Settings, Key, Download, Play, AlertTriangle, Edit, Trash2, ChevronDown, ChevronUp, Eye, EyeOff, Camera, Users, MessageCircle, Maximize2, Minimize2 } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -3255,7 +3256,7 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
         onExportarFotosGoogle: handleExportarFotosGoogle,
     };
     const renderLogsPanel = () => (_jsx("div", { className: "space-y-4", children: syncLogs.length === 0 ? (_jsx("div", { className: "text-center py-16 border border-dashed border-cosmic-light/10 rounded-3xl text-cosmic-light text-sm bg-cosmic-void/10", children: "O painel de monitoramento aguarda comandos. Inicie uma a\u00E7\u00E3o para ver a telemetria." })) : (_jsxs("div", { className: "bg-black/90 border border-cosmic-light/20 rounded-3xl p-6 space-y-4 font-mono shadow-inner shadow-black", children: [_jsxs("div", { className: "flex justify-between items-center text-xs shrink-0 text-cosmic-light border-b border-cosmic-light/10 pb-3", children: [_jsxs("span", { className: "flex items-center gap-2", children: [isSyncing ? _jsx(Loader2, { className: "w-4 h-4 text-blue-400 animate-spin" }) : _jsx(CheckCircle2, { className: "w-4 h-4 text-et-green" }), isSyncing ? "Transmissão ativa..." : "Transmissão finalizada."] }), _jsxs("span", { className: "font-bold text-green-400", children: [syncProgress.current, " / ", syncProgress.total, " Opera\u00E7\u00F5es"] })] }), _jsx("div", { className: "w-full bg-surface-dark rounded-full h-2 overflow-hidden border border-cosmic-light/5 shrink-0", children: _jsx("div", { className: "bg-gradient-to-r from-blue-500 via-yellow-500 to-et-green h-full transition-all duration-300 shadow-[0_0_12px_rgba(59,170,81,0.4)]", style: { width: `${syncProgress.total > 0 ? (syncProgress.current / syncProgress.total) * 100 : 0}%` } }) }), _jsx("div", { className: "h-80 overflow-y-auto text-[11px] text-green-400 space-y-1.5 scrollbar-thin scrollbar-thumb-cosmic-light/10 pr-2", children: syncLogs.map((log, index) => (_jsx("div", { className: "leading-relaxed whitespace-pre-wrap break-all", children: log }, index))) })] })) }));
-    return (_jsxs(_Fragment, { children: [_jsx("div", { onClick: !isSyncing ? onClose : undefined, className: "fixed inset-0 z-[70] bg-cosmic-void/85 backdrop-blur-md" }), _jsxs(motion.div, { initial: { x: '100%' }, animate: { x: 0 }, exit: { x: '100%' }, transition: { type: 'spring', damping: 28, stiffness: 180 }, className: clsx("fixed inset-y-0 right-0 z-[80] bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans transition-all duration-300", isMaximized
+    const drawerContent = (_jsxs(_Fragment, { children: [_jsx("div", { onClick: !isSyncing ? onClose : undefined, className: "fixed inset-0 z-[9998] bg-cosmic-void/85 backdrop-blur-md" }), _jsxs(motion.div, { initial: { x: '100%' }, animate: { x: 0 }, exit: { x: '100%' }, transition: { type: 'spring', damping: 28, stiffness: 180 }, className: clsx("fixed inset-y-0 right-0 z-[9999] bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans transition-all duration-300", isMaximized
                     ? "w-full inset-0 max-w-full"
                     : "w-full max-w-[98vw] 2xl:max-w-[95vw] lg:max-w-[94vw]"), children: [_jsxs("div", { className: "flex items-center justify-between px-5 py-4 md:px-6 md:py-4 border-b border-cosmic-light/10 bg-surface-dark/95 backdrop-blur-xl shrink-0", children: [_jsxs("div", { className: "flex items-center gap-3 md:gap-4", children: [_jsx("div", { className: clsx("w-10 h-10 rounded-2xl border flex items-center justify-center", !accessToken && modoApenasWhatsApp
                                             ? "bg-emerald-500/10 border-emerald-500/30 shadow-[0_0_15px_rgba(16,185,129,0.15)]"
@@ -3343,5 +3344,9 @@ export default function GoogleContactsSyncDrawer({ isOpen, onClose, onSuccess = 
                     setConfirmarExclusaoLoteOpen(false);
                     await executarDelecaoContatosGoogleEmLote();
                 }, title: "Excluir Contatos em Lote", message: _jsxs("span", { children: ["Tem certeza que deseja excluir os ", _jsxs("strong", { children: [selecionadosImport.size, " contatos selecionados"] }), " permanentemente do Google Contacts? Esta a\u00E7\u00E3o n\u00E3o pode ser desfeita e remover\u00E1 os contatos selecionados de sua conta do Google."] }), confirmText: "Excluir Selecionados", cancelText: "Cancelar", variant: "danger" })] }));
+    if (typeof document !== 'undefined') {
+        return createPortal(drawerContent, document.body);
+    }
+    return drawerContent;
 }
 //# sourceMappingURL=GoogleContactsSyncDrawer.js.map

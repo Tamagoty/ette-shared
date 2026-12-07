@@ -7,6 +7,7 @@ import type {
   ContatoTipo,
   PessoaCanonica,
   PessoaStatus,
+  RelacionamentoCanonico,
   TagCanonica,
 } from './types.js';
 
@@ -152,36 +153,77 @@ export const adaptarPessoaCanonicaPC = (
   };
 };
 
-/** 3. Gestor CM&M */
-export const adaptarPessoaCanonicaCMEM = (r: Record<string, any>): PessoaCanonica => {
-  const statusRaw = String(r.status || 'ativo').toLowerCase();
-  const status: PessoaStatus =
-    statusRaw === 'bloqueado'
-      ? 'bloqueado'
-      : statusRaw === 'inativo'
-      ? 'inativo'
-      : 'ativo';
+export const adaptarRelacionamentoGenerico = (rel: Record<string, any>): RelacionamentoCanonico => {
+  const alvo = rel.relacionado || rel.related || {};
+  return {
+    id: rel.id ? String(rel.id) : undefined,
+    relacionadoId: String(rel.relacionado_id || rel.related_customer_id || alvo.id || ''),
+    relacionadoNome: alvo.nome || alvo.nome_razao_social || alvo.full_name || rel.relacionado_nome || null,
+    relacionadoApelido: alvo.apelido || alvo.apelido_nome_fantasia || alvo.nickname || null,
+    relacionadoAvatarUrl: alvo.avatar_url || alvo.avatar_path || null,
+    tipo: String(rel.tipo || rel.tipo_vinculo || rel.relationship_type || 'outro'),
+    observacao: rel.observacao || rel.observacoes || null,
+  };
+};
+
+/** 0. Adapter Oficial do Schema Padrão (@ette/shared/pessoas) */
+export const adaptarPessoaPadrao = (
+  r: Record<string, any>,
+  resolverAvatarUrl?: (path: string | null | undefined) => string | null
+): PessoaCanonica => {
+  const statusRaw = String(r.status || (r.ativo === false ? 'inativo' : 'ativo')).toLowerCase();
+  const solicitouRemocao = Boolean(r.solicitou_remocao || statusRaw === 'pediu_remocao');
+  const status: PessoaStatus = solicitouRemocao
+    ? 'pediu_remocao'
+    : statusRaw === 'bloqueado'
+    ? 'bloqueado'
+    : statusRaw === 'inativo' || r.ativo === false
+    ? 'inativo'
+    : 'ativo';
+  const ativo = status === 'ativo';
+  const avatarBruto = r.avatar_url || r.avatar_path || null;
+  const listaContatos = r.contatos || r.pessoa_contatos || [];
+  const listaPix = r.chaves_pix || r.pessoa_chaves_pix || [];
+  const listaRels = r.relacionamentos || r.pessoa_relacionamentos || r.vinculos_familiares || [];
+  const listaEnderecos = Array.isArray(r.enderecos)
+    ? r.enderecos.map(adaptarEnderecoVV)
+    : r.endereco
+    ? [adaptarEnderecoVV(r.endereco)]
+    : [];
 
   return {
     id: r.id ? String(r.id) : undefined,
-    tipo: r.tipo === 'pj' ? 'pj' : 'pf',
-    nome: String(r.nome_razao_social || r.nome || ''),
-    apelido: r.apelido_nome_fantasia || null,
-    documento: r.cpf_cnpj || null,
-    rgIe: r.rg_ie || null,
-    dataNascimento: r.data_nascimento_fundacao || null,
-    avatarUrl: r.avatar_url || null,
+    tipo: (r.tipo_pessoa || r.tipo) === 'pj' ? 'pj' : 'pf',
+    nome: String(r.nome || r.nome_razao_social || ''),
+    apelido: r.apelido ?? r.apelido_nome_fantasia ?? null,
+    documento: r.cpf_cnpj ?? r.cpf ?? null,
+    rgIe: r.rg_ie ?? null,
+    dataNascimento: r.data_nascimento ?? r.data_nascimento_fundacao ?? null,
+    avatarUrl: resolverAvatarUrl ? resolverAvatarUrl(avatarBruto) : avatarBruto,
     status,
-    ativo: status === 'ativo',
-    observacoes: r.observacoes || null,
-    contatos: Array.isArray(r.contatos) ? r.contatos.map(adaptarContatoGenerico) : [],
-    chavesPix: Array.isArray(r.chaves_pix) ? r.chaves_pix.map(adaptarChavePixGenerica) : [],
+    ativo,
+    solicitouRemocao,
+    falecido: Boolean(r.falecido),
+    empresa: r.empresa ?? null,
+    departamento: r.departamento ?? null,
+    funcao: r.funcao ?? null,
+    observacoes: r.observacoes ?? null,
+    role: r.role ?? null,
+    contatos: Array.isArray(listaContatos) ? listaContatos.map(adaptarContatoGenerico) : [],
+    chavesPix: Array.isArray(listaPix) ? listaPix.map(adaptarChavePixGenerica) : [],
     tags: Array.isArray(r.tags) ? r.tags.map(adaptarTagGenerica) : [],
-    enderecos: Array.isArray(r.enderecos) ? r.enderecos.map(adaptarEnderecoVV) : [],
-    criadoEm: r.created_at || null,
+    enderecos: listaEnderecos,
+    relacionamentos: Array.isArray(listaRels) ? listaRels.map(adaptarRelacionamentoGenerico) : [],
+    criadoEm: r.created_at ?? r.criado_em ?? null,
     raw: r,
   };
 };
+
+/** 3. Gestor CM&M (usa nativamente o Schema Padrão Oficial, com fallback retrocompatível) */
+export const adaptarPessoaCanonicaCMEM = (
+  r: Record<string, any>,
+  resolverAvatarUrl?: (path: string | null | undefined) => string | null
+): PessoaCanonica => adaptarPessoaPadrao(r, resolverAvatarUrl);
 
 /** 4. AgroGestor (AG) */
 export const adaptarPessoaCanonicaAG = (

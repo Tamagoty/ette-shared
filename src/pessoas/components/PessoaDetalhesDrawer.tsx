@@ -124,13 +124,17 @@ export const PessoaDetalhesDrawer: React.FC<PessoaDetalhesDrawerProps> = ({
                       <span
                         className={clsx(
                           'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full',
-                          pessoa.ativo
+                          pessoa.status === 'bloqueado'
+                            ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                            : pessoa.ativo
                             ? 'bg-emerald-500/15 text-emerald-400'
                             : 'bg-red-500/15 text-red-400'
                         )}
                       >
                         {pessoa.status === 'pediu_remocao'
                           ? 'Solicitou Remoção'
+                          : pessoa.status === 'bloqueado'
+                          ? 'Bloqueado'
                           : pessoa.ativo
                           ? 'Ativo'
                           : 'Inativo'}
@@ -275,7 +279,9 @@ export const PessoaDetalhesDrawer: React.FC<PessoaDetalhesDrawerProps> = ({
                             {pessoa.tipo === 'pj' ? 'Fundação' : 'Nascimento'}
                           </span>
                           <p className="text-sm font-bold text-surface-light mt-1">
-                            {pessoa.dataNascimento}
+                            {/^\d{4}-\d{2}-\d{2}/.test(pessoa.dataNascimento)
+                              ? pessoa.dataNascimento.slice(0, 10).split('-').reverse().join('/')
+                              : pessoa.dataNascimento}
                           </p>
                         </div>
                       )}
@@ -398,11 +404,17 @@ export const PessoaDetalhesDrawer: React.FC<PessoaDetalhesDrawerProps> = ({
                         {pessoa.enderecos.map((end, idx) => (
                           <div
                             key={end.id || idx}
-                            className="p-3 rounded-xl bg-cosmic-void/40 border border-cosmic-light/10 text-sm text-surface-light"
+                            className="p-3 rounded-xl bg-cosmic-void/40 border border-cosmic-light/10 text-sm text-surface-light space-y-0.5"
                           >
-                            {formatarEnderecoLinha(end) || 'Endereço sem logradouro'}
+                            {(end.tipo || end.principal) && (
+                              <span className="text-[10px] uppercase font-bold text-brand-primary block">
+                                {end.tipo || 'Endereço'}
+                                {end.principal ? ' ★' : ''}
+                              </span>
+                            )}
+                            <div>{formatarEnderecoLinha(end) || 'Endereço sem logradouro'}</div>
                             {end.cep && (
-                              <span className="block text-xs font-mono text-cosmic-light/60 mt-0.5">
+                              <span className="block text-xs font-mono text-cosmic-light/60">
                                 CEP: {end.cep}
                               </span>
                             )}

@@ -67,6 +67,10 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
   const isInativo = !pessoa.ativo || pessoa.status === 'inativo';
   const isRemocao = pessoa.solicitouRemocao || pessoa.status === 'pediu_remocao';
   const isBloqueado = pessoa.status === 'bloqueado';
+  const isVip = pessoa.tags.some((t) => {
+    const nomeNorm = (t.nome || '').toLowerCase();
+    return nomeNorm.includes('vip') || nomeNorm.includes('⭐') || nomeNorm.includes('favorito') || (t.emoji || '').includes('⭐');
+  });
 
   const telefones = pessoa.contatos.filter((c) =>
     ['whatsapp', 'celular', 'telefone'].includes(c.tipo)
@@ -118,15 +122,19 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
       transition={{ duration: 0.18 }}
       onClick={() => onClickDetalhes?.(pessoa)}
       className={clsx(
-        'group relative rounded-2xl border p-4 transition-all duration-200 flex flex-col gap-3 h-full',
+        'group relative isolate rounded-2xl border p-4 transition-all duration-200 flex flex-col gap-3 h-full',
         onClickDetalhes && 'cursor-pointer',
         selected
-          ? 'bg-brand-primary/10 border-brand-primary/60 shadow-[var(--shadow-neon-brand)]'
+          ? 'bg-brand-primary/10 border-brand-primary/70 shadow-[var(--shadow-neon-brand)]'
+          : isBloqueado
+          ? 'bg-orange-500/10 border-orange-500/70 shadow-[0_0_18px_rgba(249,115,22,0.28)] animate-pulse hover:animate-none'
           : isRemocao
           ? 'bg-orange-500/10 border-orange-500/60 shadow-[0_0_20px_rgba(249,115,22,0.25)] animate-pulse hover:animate-none'
-          : isSemContatoAtivo || isInativo || isBloqueado
-          ? 'bg-surface-dark/40 border-red-500/30 opacity-70 hover:opacity-100 hover:bg-red-500/10 hover:border-red-500/60 hover:shadow-[0_0_20px_rgba(239,68,68,0.2)]'
-          : 'bg-surface-dark/70 border-cosmic-light/15 hover:border-brand-primary/60 hover:bg-surface-dark hover:shadow-[var(--shadow-neon-brand)]',
+          : isSemContatoAtivo || isInativo
+          ? 'bg-red-500/[0.06] border-red-500/50 hover:bg-red-500/10 hover:border-red-400 hover:shadow-[0_0_20px_rgba(239,68,68,0.22)]'
+          : isVip
+          ? 'bg-purple-500/[0.07] border-purple-500/70 shadow-[0_0_18px_rgba(168,85,247,0.28)] hover:border-purple-400 hover:shadow-[0_0_24px_rgba(168,85,247,0.45)]'
+          : 'bg-surface-dark/75 border-brand-primary/45 shadow-[0_0_12px_rgba(59,170,81,0.12)] hover:border-brand-primary/85 hover:bg-surface-dark hover:shadow-[var(--shadow-neon-brand)]',
         className
       )}
     >
@@ -188,14 +196,15 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
             src={pessoa.avatarUrl}
             fallback={pessoa.nome}
             size="md"
-            variant={isSemContatoAtivo || isInativo || isBloqueado ? 'inativo' : 'tripulante'}
-            className={clsx(
-              isRemocao
-                ? 'ring-2 ring-orange-500/80 shadow-[0_0_12px_rgba(249,115,22,0.45)]'
-                : isSemContatoAtivo || isInativo || isBloqueado
-                ? 'ring-2 ring-red-500/70 shadow-[0_0_10px_rgba(239,68,68,0.3)]'
-                : undefined
-            )}
+            variant={
+              isBloqueado || isRemocao
+                ? 'bloqueado'
+                : isSemContatoAtivo || isInativo
+                ? 'inativo'
+                : isVip
+                ? 'comandante'
+                : 'tripulante'
+            }
           />
           {onToggleSelect && (
             <div
@@ -331,11 +340,11 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
           )}
         </div>
 
-        {/* D - BOTÕES DE AÇÃO FLUTUANTES NA LATERAL DIREITA (não ocupam espaço quando ocultos) */}
+        {/* D - BOTÕES DE AÇÃO FLUTUANTES NA LATERAL DIREITA (ocultos no desktop até hover, liberando 100% da largura) */}
         {temAcoes && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="sm:absolute sm:right-2.5 sm:top-1/2 sm:-translate-y-1/2 z-20 flex flex-col items-center gap-1 shrink-0 sm:bg-surface-dark/90 sm:backdrop-blur-md sm:p-1 sm:rounded-xl sm:border sm:border-cosmic-light/15 sm:shadow-xl opacity-100 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto transition-all duration-150"
+            className="flex flex-col items-center gap-1 shrink-0 z-[5] md:absolute md:right-2.5 md:top-1/2 md:-translate-y-1/2 md:bg-surface-dark/95 md:backdrop-blur-md md:p-1 md:rounded-xl md:border md:border-cosmic-light/20 md:shadow-xl md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto transition-all duration-150"
           >
             {renderExtraActions?.(pessoa)}
             {onToggleStatus && (

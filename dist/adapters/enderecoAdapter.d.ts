@@ -1,5 +1,7 @@
 export interface EnderecoBase {
     id?: string;
+    tipo?: string | null;
+    principal?: boolean;
     cep: string | null;
     logradouro: string;
     bairro: string | null;

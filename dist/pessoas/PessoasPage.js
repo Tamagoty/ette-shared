@@ -12,16 +12,45 @@ import { PessoaCard } from './components/PessoaCard.js';
 import { PessoasTable } from './components/PessoasTable.js';
 import { PessoaFormDrawer } from './components/PessoaFormDrawer.js';
 import { PessoaDetalhesDrawer, } from './components/PessoaDetalhesDrawer.js';
-export const PessoasPage = ({ provider, features = {}, itensPorPagina = 24, searchPlaceholder = 'Buscar por nome, apelido, CPF/CNPJ, telefone ou e-mail...', novoLabel = 'Nova Pessoa', loadingText = 'Carregando cadastros...', emptyText = 'Nenhuma pessoa encontrada para os filtros informados.', onBuscarSugestoesEndereco, renderHeaderActions, renderSelectionActions, renderExtraBadges, renderExtraFormSections, detalhesExtraTabs = [], renderExtraDetalhesSections, renderDetalhesDrawer, }) => {
+export const PessoasPage = ({ provider, features = {}, itensPorPagina = 24, searchPlaceholder = 'Buscar por nome, apelido, CPF/CNPJ, telefone ou e-mail...', novoLabel = 'Nova Pessoa', loadingText = 'Carregando cadastros...', emptyText = 'Nenhuma pessoa encontrada para os filtros informados.', onBuscarSugestoesEndereco, renderHeaderActions, renderSelectionActions, renderExtraBadges, renderExtraFormSections, detalhesExtraTabs = [], renderExtraDetalhesSections, renderDetalhesDrawer, abrirDetalhesId, onLimparAbrirDetalhesId, refreshKey = 0, }) => {
     const [pessoas, setPessoas] = useState([]);
     const [tagsDisponiveis, setTagsDisponiveis] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const statusDisponiveis = [
+        'ativo',
+        'inativo',
+        ...(features.suportarStatusBloqueado ? ['bloqueado'] : []),
+        ...(features.suportarStatusRemocao ? ['pediu_remocao'] : []),
+    ];
     const [searchTerm, setSearchTerm] = useState('');
-    const [statusFiltro, setStatusFiltro] = useState('ativo');
-    const [tipoFiltro, setTipoFiltro] = useState('todos');
-    const [tagFiltroId, setTagFiltroId] = useState('');
+    const [statusFiltros, setStatusFiltros] = useState(() => [...statusDisponiveis]);
+    const [tiposFiltro, setTiposFiltro] = useState(['pf', 'pj']);
+    const [tagsFiltroIds, setTagsFiltroIds] = useState([]);
     const [viewMode, setViewMode] = useState('cards');
+    const toggleStatusFiltro = (s) => {
+        setStatusFiltros((prev) => {
+            if (prev.includes(s)) {
+                if (prev.length === 1)
+                    return prev;
+                return prev.filter((item) => item !== s);
+            }
+            return [...prev, s];
+        });
+    };
+    const toggleTipoFiltro = (t) => {
+        setTiposFiltro((prev) => {
+            if (prev.includes(t)) {
+                if (prev.length === 1)
+                    return prev;
+                return prev.filter((item) => item !== t);
+            }
+            return [...prev, t];
+        });
+    };
+    const toggleTagFiltro = (tagId) => {
+        setTagsFiltroIds((prev) => prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]);
+    };
     const [page, setPage] = useState(0);
     const [hasMore, setHasMore] = useState(true);
     const [selectedIds, setSelectedIds] = useState(new Set());
@@ -31,7 +60,7 @@ export const PessoasPage = ({ provider, features = {}, itensPorPagina = 24, sear
     const [pessoaParaExcluir, setPessoaParaExcluir] = useState(null);
     const [isExcluindo, setIsExcluindo] = useState(false);
     const suportarSelecao = Boolean(renderSelectionActions);
-    useEffect(() => {
+    const recarregarTags = useCallback(() => {
         if (provider.listarTags) {
             provider
                 .listarTags()
@@ -39,19 +68,23 @@ export const PessoasPage = ({ provider, features = {}, itensPorPagina = 24, sear
                 .catch(() => { });
         }
     }, [provider]);
+    useEffect(() => {
+        recarregarTags();
+    }, [recarregarTags, refreshKey]);
     const carregarDados = useCallback(async (paginaAtual, limparLista) => {
         if (paginaAtual === 0)
             setIsLoading(true);
         else
             setIsLoadingMore(true);
         try {
+            const tipoParam = tiposFiltro.length === 1 ? tiposFiltro[0] : 'todos';
             const res = await provider.listarPessoas({
                 pagina: paginaAtual,
                 termoBusca: searchTerm,
                 itensPorPagina,
-                status: statusFiltro,
-                tipo: tipoFiltro,
-                tagIds: tagFiltroId ? [tagFiltroId] : undefined,
+                status: statusFiltros,
+                tipo: tipoParam,
+                tagIds: tagsFiltroIds.length > 0 ? tagsFiltroIds : undefined,
             });
             if (limparLista) {
                 setPessoas(res.data || []);
@@ -71,11 +104,30 @@ export const PessoasPage = ({ provider, features = {}, itensPorPagina = 24, sear
             setIsLoading(false);
             setIsLoadingMore(false);
         }
-    }, [provider, searchTerm, itensPorPagina, statusFiltro, tipoFiltro, tagFiltroId]);
+    }, [provider, searchTerm, itensPorPagina, statusFiltros.join(','), tiposFiltro.join(','), tagsFiltroIds.join(',')]);
     const recarregar = useCallback(() => {
         setPage(0);
+        recarregarTags();
         carregarDados(0, true);
-    }, [carregarDados]);
+    }, [carregarDados, recarregarTags]);
+    useEffect(() => {
+        if (refreshKey > 0) {
+            recarregar();
+        }
+    }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        if (abrirDetalhesId && provider.obterPessoaPorId) {
+            provider
+                .obterPessoaPorId(abrirDetalhesId)
+                .then((p) => {
+                if (p)
+                    setPessoaDetalhes(p);
+            })
+                .finally(() => {
+                onLimparAbrirDetalhesId?.();
+            });
+        }
+    }, [abrirDetalhesId, provider, onLimparAbrirDetalhesId]);
     useEffect(() => {
         const timer = setTimeout(() => {
             setPage(0);
@@ -189,15 +241,34 @@ export const PessoasPage = ({ provider, features = {}, itensPorPagina = 24, sear
         }
     };
     const statusOpcoes = [
-        { value: 'ativo', label: 'Ativos' },
-        { value: 'inativo', label: 'Inativos' },
-        ...(features.suportarStatusRemocao
-            ? [{ value: 'pediu_remocao', label: 'Remoção' }]
-            : []),
+        {
+            value: 'ativo',
+            label: 'Ativos',
+            activeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/60 shadow-[0_0_10px_rgba(16,185,129,0.25)]',
+        },
+        {
+            value: 'inativo',
+            label: 'Inativos',
+            activeClass: 'bg-red-500/20 text-red-300 border-red-500/60 shadow-[0_0_10px_rgba(239,68,68,0.25)]',
+        },
         ...(features.suportarStatusBloqueado
-            ? [{ value: 'bloqueado', label: 'Bloqueados' }]
+            ? [
+                {
+                    value: 'bloqueado',
+                    label: 'Bloqueados',
+                    activeClass: 'bg-orange-500/20 text-orange-300 border-orange-500/70 animate-pulse shadow-[0_0_12px_rgba(249,115,22,0.35)]',
+                },
+            ]
             : []),
-        { value: 'todos', label: 'Todos' },
+        ...(features.suportarStatusRemocao
+            ? [
+                {
+                    value: 'pediu_remocao',
+                    label: 'Remoção',
+                    activeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/60 shadow-[0_0_10px_rgba(245,158,11,0.25)]',
+                },
+            ]
+            : []),
     ];
     const selectedPessoas = pessoas.filter((p) => p.id && selectedIds.has(p.id));
     return (_jsxs("div", { className: "space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 min-w-0", children: [_jsxs("div", { className: "bg-surface-dark/50 p-4 rounded-3xl border border-cosmic-light/10 shadow-sm space-y-3", children: [_jsxs("div", { className: "flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center", children: [_jsx(SearchInput, { value: searchTerm, onChange: setSearchTerm, placeholder: searchPlaceholder, isLoading: isLoading && page === 0, className: "w-full md:w-[420px]" }), _jsxs("div", { className: "flex flex-wrap items-center gap-2 justify-end", children: [renderHeaderActions?.({ recarregar }), features.suportarModoTabela && (_jsxs("div", { className: "flex bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1", children: [_jsx("button", { type: "button", onClick: () => setViewMode('cards'), title: "Visualiza\u00E7\u00E3o em Cards", className: clsx('p-2 rounded-lg transition-all', viewMode === 'cards'
@@ -207,19 +278,44 @@ export const PessoasPage = ({ provider, features = {}, itensPorPagina = 24, sear
                                                     : 'text-cosmic-light hover:text-surface-light'), children: _jsx(Table2, { className: "w-4 h-4" }) })] })), _jsx(Button, { variant: "brand", icon: _jsx(UserPlus, { className: "w-4 h-4" }), onClick: () => {
                                             setPessoaEditando(null);
                                             setFormAberto(true);
-                                        }, children: novoLabel })] })] }), _jsxs("div", { className: "flex flex-wrap items-center gap-2 pt-2 border-t border-cosmic-light/10", children: [_jsx("div", { className: "flex bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1", children: statusOpcoes.map((opt) => (_jsx("button", { type: "button", onClick: () => setStatusFiltro(opt.value), className: clsx('px-3 py-1 text-[11px] font-bold rounded-lg transition-all', statusFiltro === opt.value
-                                        ? 'bg-brand-primary text-white shadow-sm'
-                                        : 'text-cosmic-light hover:text-surface-light'), children: opt.label }, opt.value))) }), features.suportarPJ !== false && (_jsx("div", { className: "flex bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1", children: ['todos', 'pf', 'pj'].map((t) => (_jsx("button", { type: "button", onClick: () => setTipoFiltro(t), className: clsx('px-2.5 py-1 text-[11px] font-bold rounded-lg uppercase transition-all', tipoFiltro === t
-                                        ? 'bg-brand-primary text-white shadow-sm'
-                                        : 'text-cosmic-light hover:text-surface-light'), children: t === 'todos' ? 'PF/PJ' : t }, t))) })), tagsDisponiveis.length > 0 && (_jsxs("select", { value: tagFiltroId, onChange: (e) => setTagFiltroId(e.target.value), className: "bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl px-3 py-1.5 text-xs text-surface-light focus:outline-none focus:border-brand-primary", children: [_jsx("option", { value: "", children: "Todas as tags" }), tagsDisponiveis.map((tag) => (_jsxs("option", { value: tag.id, children: [tag.emoji ? `${tag.emoji} ` : '', tag.nome] }, tag.id)))] }))] })] }), suportarSelecao && selectedIds.size > 0 && (_jsxs("div", { className: "flex flex-wrap items-center justify-between gap-3 bg-brand-primary/10 border border-brand-primary/30 rounded-2xl px-4 py-3", children: [_jsxs("div", { className: "flex items-center gap-2 text-sm font-bold text-surface-light", children: [_jsxs("span", { children: [selectedIds.size, " selecionado(s)"] }), _jsxs("button", { type: "button", onClick: () => setSelectedIds(new Set()), className: "text-xs text-cosmic-light hover:text-white inline-flex items-center gap-1 ml-2", children: [_jsx(X, { className: "w-3.5 h-3.5" }), " Limpar"] })] }), _jsx("div", { className: "flex items-center gap-2", children: renderSelectionActions?.({
+                                        }, children: novoLabel })] })] }), _jsxs("div", { className: "flex flex-wrap items-center gap-2 pt-2 border-t border-cosmic-light/10", children: [_jsx("div", { className: "flex flex-wrap items-center gap-1.5 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1", children: statusOpcoes.map((opt) => {
+                                    const ativo = statusFiltros.includes(opt.value);
+                                    return (_jsx("button", { type: "button", onClick: () => toggleStatusFiltro(opt.value), className: clsx('px-3 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer', ativo
+                                            ? opt.activeClass
+                                            : 'border-transparent text-cosmic-light/60 hover:text-surface-light'), children: opt.label }, opt.value));
+                                }) }), features.suportarPJ !== false && (_jsx("div", { className: "flex items-center gap-1.5 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1", children: ['pf', 'pj'].map((t) => {
+                                    const ativo = tiposFiltro.includes(t);
+                                    return (_jsx("button", { type: "button", onClick: () => toggleTipoFiltro(t), className: clsx('px-3 py-1 text-[11px] font-bold rounded-lg uppercase border transition-all cursor-pointer', ativo
+                                            ? t === 'pj'
+                                                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/60 shadow-sm'
+                                                : 'bg-brand-primary/20 text-brand-primary border-brand-primary/60 shadow-sm'
+                                            : 'border-transparent text-cosmic-light/60 hover:text-surface-light'), children: t }, t));
+                                }) }))] }), tagsDisponiveis.length > 0 && (_jsxs("div", { className: "flex items-center gap-1.5 overflow-x-auto pt-2 pb-1.5 border-t border-cosmic-light/10 scroll-smooth touch-pan-x [scrollbar-width:thin] [scrollbar-color:rgba(59,189,217,0.28)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-cosmic-light/25 [&::-webkit-scrollbar-thumb]:rounded-full", children: [tagsFiltroIds.length > 0 && (_jsxs("button", { type: "button", onClick: () => setTagsFiltroIds([]), className: "shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold border border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 transition-all cursor-pointer", children: [_jsx(X, { className: "w-3 h-3" }), " Limpar (", tagsFiltroIds.length, ")"] })), tagsDisponiveis.map((tag) => {
+                                const ativa = tagsFiltroIds.includes(tag.id);
+                                return (_jsxs("button", { type: "button", onClick: () => toggleTagFiltro(tag.id), style: ativa && tag.cor
+                                        ? {
+                                            borderColor: tag.cor,
+                                            backgroundColor: `${tag.cor}28`,
+                                            color: tag.cor,
+                                        }
+                                        : undefined, className: clsx('shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap', ativa
+                                        ? 'bg-brand-primary/20 border-brand-primary text-brand-primary shadow-sm'
+                                        : 'bg-cosmic-void/60 border-cosmic-light/15 text-cosmic-light/80 hover:text-surface-light hover:border-cosmic-light/35'), children: [tag.emoji && _jsx("span", { children: tag.emoji }), _jsx("span", { children: tag.nome })] }, tag.id));
+                            })] }))] }), suportarSelecao && selectedIds.size > 0 && (_jsxs("div", { className: "flex flex-wrap items-center justify-between gap-3 bg-brand-primary/10 border border-brand-primary/30 rounded-2xl px-4 py-3", children: [_jsxs("div", { className: "flex items-center gap-2 text-sm font-bold text-surface-light", children: [_jsxs("span", { children: [selectedIds.size, " selecionado(s)"] }), _jsxs("button", { type: "button", onClick: () => setSelectedIds(new Set()), className: "text-xs text-cosmic-light hover:text-white inline-flex items-center gap-1 ml-2", children: [_jsx(X, { className: "w-3.5 h-3.5" }), " Limpar"] })] }), _jsx("div", { className: "flex items-center gap-2", children: renderSelectionActions?.({
                             selectedIds: Array.from(selectedIds),
                             selectedPessoas,
                             clearSelection: () => setSelectedIds(new Set()),
                             recarregar,
-                        }) })] })), isLoading && page === 0 ? (_jsxs("div", { className: "flex flex-col items-center justify-center h-64 text-brand-primary", children: [_jsx(Loader2, { className: "w-10 h-10 animate-spin mb-4" }), _jsx("p", { className: "text-cosmic-light animate-pulse", children: loadingText })] })) : pessoas.length === 0 ? (_jsxs("div", { className: "flex flex-col items-center justify-center h-64 text-cosmic-light/60 bg-surface-dark/30 rounded-3xl border border-dashed border-cosmic-light/20 px-4 text-center", children: [_jsx(Users, { className: "w-12 h-12 mb-4 opacity-50" }), _jsx("p", { className: "text-lg", children: emptyText })] })) : (_jsxs(_Fragment, { children: [viewMode === 'table' && features.suportarModoTabela ? (_jsx(PessoasTable, { pessoas: pessoas, onClickDetalhes: handleAbrirDetalhes, onEditar: handleAbrirEditar, onToggleStatus: provider.toggleStatusPessoa ? handleToggleStatus : undefined, onExcluir: provider.excluirPessoa ? setPessoaParaExcluir : undefined, selectedIds: suportarSelecao ? selectedIds : undefined, onToggleSelect: suportarSelecao ? handleToggleSelect : undefined, mostrarColunaPix: Boolean(features.suportarPix) })) : (_jsx("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 min-w-0", children: _jsx(AnimatePresence, { children: pessoas.map((pessoa, index) => {
+                        }) })] })), isLoading && page === 0 ? (_jsxs("div", { className: "flex flex-col items-center justify-center h-64 text-brand-primary", children: [_jsx(Loader2, { className: "w-10 h-10 animate-spin mb-4" }), _jsx("p", { className: "text-cosmic-light animate-pulse", children: loadingText })] })) : pessoas.length === 0 ? (_jsxs("div", { className: "flex flex-col items-center justify-center h-64 text-cosmic-light/60 bg-surface-dark/30 rounded-3xl border border-dashed border-cosmic-light/20 px-4 text-center", children: [_jsx(Users, { className: "w-12 h-12 mb-4 opacity-50" }), _jsx("p", { className: "text-lg", children: emptyText })] })) : (_jsxs(_Fragment, { children: [viewMode === 'table' && features.suportarModoTabela ? (_jsx(PessoasTable, { pessoas: pessoas, onClickDetalhes: handleAbrirDetalhes, onEditar: handleAbrirEditar, onToggleStatus: provider.toggleStatusPessoa ? handleToggleStatus : undefined, onExcluir: provider.excluirPessoa ? setPessoaParaExcluir : undefined, selectedIds: suportarSelecao ? selectedIds : undefined, onToggleSelect: suportarSelecao ? handleToggleSelect : undefined, mostrarColunaPix: Boolean(features.suportarPix) })) : (_jsx("div", { className: "grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 min-w-0", children: _jsx(AnimatePresence, { children: pessoas.map((pessoa, index) => {
                                 const isLast = pessoas.length === index + 1;
                                 return (_jsx("div", { ref: isLast ? lastElementRef : null, className: "h-full", children: _jsx(PessoaCard, { pessoa: pessoa, onClickDetalhes: handleAbrirDetalhes, onEditar: handleAbrirEditar, onToggleStatus: provider.toggleStatusPessoa ? handleToggleStatus : undefined, onExcluir: provider.excluirPessoa ? setPessoaParaExcluir : undefined, selected: Boolean(pessoa.id && selectedIds.has(pessoa.id)), onToggleSelect: suportarSelecao ? handleToggleSelect : undefined, mostrarBadgeTipo: features.suportarPJ !== false, renderExtraBadges: renderExtraBadges }) }, pessoa.id || index));
-                            }) }) })), hasMore && viewMode === 'table' && (_jsx("div", { ref: lastElementRef, className: "h-8" })), isLoadingMore && (_jsx("div", { className: "flex justify-center py-6 text-brand-primary", children: _jsx(Loader2, { className: "w-8 h-8 animate-spin" }) }))] })), _jsx(PessoaFormDrawer, { isOpen: formAberto, onClose: () => setFormAberto(false), pessoaInicial: pessoaEditando, features: features, tagsDisponiveis: tagsDisponiveis, onSave: handleSalvar, onBuscarSugestoesEndereco: onBuscarSugestoesEndereco, renderExtraFormSections: renderExtraFormSections }), renderDetalhesDrawer ? (renderDetalhesDrawer({
+                            }) }) })), hasMore && viewMode === 'table' && (_jsx("div", { ref: lastElementRef, className: "h-8" })), isLoadingMore && (_jsx("div", { className: "flex justify-center py-6 text-brand-primary", children: _jsx(Loader2, { className: "w-8 h-8 animate-spin" }) }))] })), _jsx(PessoaFormDrawer, { isOpen: formAberto, onClose: () => setFormAberto(false), pessoaInicial: pessoaEditando, features: features, tagsDisponiveis: tagsDisponiveis, onSave: handleSalvar, onBuscarSugestoesEndereco: onBuscarSugestoesEndereco, onUploadAvatar: provider.uploadAvatar, onCreateTag: provider.criarTag
+                    ? async (nome) => {
+                        const nova = await provider.criarTag(nome);
+                        setTagsDisponiveis((prev) => prev.some((t) => t.id === nova.id) ? prev : [...prev, nova]);
+                        return nova;
+                    }
+                    : undefined, renderExtraFormSections: renderExtraFormSections }), renderDetalhesDrawer ? (renderDetalhesDrawer({
                 isOpen: Boolean(pessoaDetalhes),
                 pessoa: pessoaDetalhes,
                 onClose: () => setPessoaDetalhes(null),

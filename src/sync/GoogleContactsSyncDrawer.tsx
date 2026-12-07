@@ -1,5 +1,6 @@
 // src/sync/GoogleContactsSyncDrawer.tsx
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { 
   Loader2, X, RefreshCw, CheckCircle2, 
@@ -3636,11 +3637,11 @@ export default function GoogleContactsSyncDrawer({
     </div>
   );
 
-  return (
+  const drawerContent = (
     <>
       <div 
         onClick={!isSyncing ? onClose : undefined} 
-        className="fixed inset-0 z-[70] bg-cosmic-void/85 backdrop-blur-md" 
+        className="fixed inset-0 z-[9998] bg-cosmic-void/85 backdrop-blur-md" 
       />
       
       <motion.div 
@@ -3649,7 +3650,7 @@ export default function GoogleContactsSyncDrawer({
         exit={{ x: '100%' }} 
         transition={{ type: 'spring', damping: 28, stiffness: 180 }} 
         className={clsx(
-          "fixed inset-y-0 right-0 z-[80] bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans transition-all duration-300",
+          "fixed inset-y-0 right-0 z-[9999] bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans transition-all duration-300",
           isMaximized
             ? "w-full inset-0 max-w-full"
             : "w-full max-w-[98vw] 2xl:max-w-[95vw] lg:max-w-[94vw]"
@@ -4540,4 +4541,9 @@ export default function GoogleContactsSyncDrawer({
       />
     </>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(drawerContent, document.body);
+  }
+  return drawerContent;
 }

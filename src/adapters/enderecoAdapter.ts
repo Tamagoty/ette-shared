@@ -2,6 +2,8 @@
 
 export interface EnderecoBase {
   id?: string;
+  tipo?: string | null;
+  principal?: boolean;
   cep: string | null;
   logradouro: string;
   bairro: string | null;
@@ -86,6 +88,8 @@ export const adaptarEnderecoVV = (registro: Record<string, any>): EnderecoBase =
 
   return {
     id: registro.id ? String(registro.id) : logObj?.id ? String(logObj.id) : undefined,
+    tipo: registro.tipo ? String(registro.tipo) : null,
+    principal: Boolean(registro.eh_principal ?? registro.principal ?? false),
     cep: cepBruto ? String(cepBruto) : null,
     logradouro: String(ruaBruta || ''),
     bairro: bairroBruto ? String(bairroBruto) : null,

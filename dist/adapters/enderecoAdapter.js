@@ -39,6 +39,8 @@ export const adaptarEnderecoVV = (registro) => {
         null;
     return {
         id: registro.id ? String(registro.id) : logObj?.id ? String(logObj.id) : undefined,
+        tipo: registro.tipo ? String(registro.tipo) : null,
+        principal: Boolean(registro.eh_principal ?? registro.principal ?? false),
         cep: cepBruto ? String(cepBruto) : null,
         logradouro: String(ruaBruta || ''),
         bairro: bairroBruto ? String(bairroBruto) : null,

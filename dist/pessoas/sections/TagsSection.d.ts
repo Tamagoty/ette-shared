@@ -4,6 +4,7 @@ export interface TagsSectionProps {
     tagsDisponiveis: TagCanonica[];
     tagsSelecionadas: TagCanonica[];
     onChange: (tags: TagCanonica[]) => void;
+    onCreateTag?: (nome: string) => Promise<TagCanonica>;
     titulo?: string;
     disabled?: boolean;
 }

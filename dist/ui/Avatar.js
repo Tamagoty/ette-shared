@@ -29,10 +29,16 @@ const THEME_STYLES = {
         text: 'text-[var(--color-cosmic-light,#3BBDD9)]',
     },
     inativo: {
-        glow: 'bg-red-500/30 group-hover:bg-red-500/50',
-        border: 'border-red-500/40',
-        bg: 'bg-gradient-to-br from-red-500 to-[var(--color-surface-dark,#094559)]',
+        glow: 'bg-red-500/45 group-hover:bg-red-500/70',
+        border: 'border-transparent',
+        bg: 'bg-gradient-to-br from-red-400 to-red-600',
         text: 'text-red-400',
+    },
+    bloqueado: {
+        glow: 'bg-orange-500/50 group-hover:bg-orange-400/75',
+        border: 'border-transparent',
+        bg: 'bg-gradient-to-br from-orange-400 to-amber-600',
+        text: 'text-orange-400',
     },
 };
 export const Avatar = ({ src, url, fallback = '?', name, size = 'md', className, glow = true, variant = 'tripulante', editable = false, isCompressing = false, onImageChange, onImageRemove, }) => {
@@ -70,7 +76,7 @@ export const Avatar = ({ src, url, fallback = '?', name, size = 'md', className,
             onImageChange(e.target.files[0]);
         }
     };
-    return (_jsxs("div", { className: clsx('relative group shrink-0 inline-flex items-center justify-center rounded-full', sizes[size].box, editable && !isCompressing && 'cursor-pointer', className), title: label, children: [glow && (_jsx("div", { className: clsx('absolute -inset-1 rounded-full blur-[6px] transition-all duration-500 pointer-events-none', theme.glow) })), _jsx("div", { className: clsx('w-full h-full rounded-full p-[2px] relative z-10 overflow-hidden flex items-center justify-center transition-all duration-300 shadow-inner select-none', theme.bg), children: _jsxs("div", { className: clsx('w-full h-full rounded-full overflow-hidden bg-[var(--color-cosmic-void,#040F1A)] relative flex items-center justify-center border', theme.border), children: [showImage ? (_jsx("img", { src: imageSrc || undefined, alt: label, loading: "lazy", decoding: "async", onError: () => setHasError(true), className: "w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" })) : (_jsx("span", { className: clsx('font-heading uppercase font-bold tracking-wider', sizes[size].text, theme.text), children: initials })), isCompressing && (_jsx("div", { className: "absolute inset-0 bg-[var(--color-cosmic-void,#040F1A)]/80 backdrop-blur-sm flex items-center justify-center rounded-full z-10", children: _jsx(Loader2, { className: clsx('w-1/3 h-1/3 animate-spin', theme.text) }) }))] }) }), editable && !isCompressing && (_jsxs("label", { className: "absolute inset-0 z-20 rounded-full bg-[var(--color-cosmic-void,#040F1A)]/60 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer backdrop-blur-sm border border-dashed border-white/40", children: [_jsx(Camera, { className: "w-1/3 h-1/3 text-white mb-1 drop-shadow-md" }), _jsx("span", { className: "text-[10px] sm:text-xs text-white font-bold drop-shadow-md", children: "Alterar" }), _jsx("input", { type: "file", accept: "image/*", className: "hidden", onChange: handleFileChange, ref: fileInputRef, disabled: isCompressing })] })), editable && showImage && onImageRemove && !isCompressing && (_jsx("button", { type: "button", onClick: (e) => {
+    return (_jsxs("div", { className: clsx('relative group shrink-0 inline-flex items-center justify-center rounded-full', sizes[size].box, editable && !isCompressing && 'cursor-pointer', className), title: label, children: [glow && (_jsx("div", { className: clsx('absolute -inset-1 rounded-full blur-[6px] transition-all duration-500 pointer-events-none', theme.glow) })), _jsx("div", { className: clsx('w-full h-full rounded-full p-[2px] relative z-10 overflow-hidden flex items-center justify-center transition-all duration-300 shadow-inner select-none', theme.bg), children: _jsxs("div", { className: "w-full h-full rounded-full overflow-hidden bg-[var(--color-cosmic-void,#040F1A)] relative flex items-center justify-center", children: [showImage ? (_jsx("img", { src: imageSrc || undefined, alt: label, loading: "lazy", decoding: "async", onError: () => setHasError(true), className: "w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" })) : (_jsx("span", { className: clsx('font-heading uppercase font-bold tracking-wider', sizes[size].text, theme.text), children: initials })), isCompressing && (_jsx("div", { className: "absolute inset-0 bg-[var(--color-cosmic-void,#040F1A)]/80 backdrop-blur-sm flex items-center justify-center rounded-full z-10", children: _jsx(Loader2, { className: clsx('w-1/3 h-1/3 animate-spin', theme.text) }) }))] }) }), editable && !isCompressing && (_jsxs("label", { className: "absolute inset-0 z-20 rounded-full bg-[var(--color-cosmic-void,#040F1A)]/60 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer backdrop-blur-sm border border-dashed border-white/40", children: [_jsx(Camera, { className: "w-1/3 h-1/3 text-white mb-1 drop-shadow-md" }), _jsx("span", { className: "text-[10px] sm:text-xs text-white font-bold drop-shadow-md", children: "Alterar" }), _jsx("input", { type: "file", accept: "image/*", className: "hidden", onChange: handleFileChange, ref: fileInputRef, disabled: isCompressing })] })), editable && showImage && onImageRemove && !isCompressing && (_jsx("button", { type: "button", onClick: (e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     if (fileInputRef.current)

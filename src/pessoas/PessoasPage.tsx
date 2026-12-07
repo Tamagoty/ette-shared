@@ -69,6 +69,11 @@ export interface PessoasPageProps {
     onEditar: (pessoa: PessoaCanonica) => void;
     recarregar: () => void;
   }) => React.ReactNode;
+  /** Permite abrir a ficha de detalhes de um ID específico vindo de outra rota (ex: EnderecosPage) */
+  abrirDetalhesId?: string | null;
+  onLimparAbrirDetalhesId?: () => void;
+  /** Chave incremental opcional para forçar recarregamento externo de tags e pessoas */
+  refreshKey?: number;
 }
 
 export const PessoasPage: React.FC<PessoasPageProps> = ({
@@ -87,17 +92,53 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
   detalhesExtraTabs = [],
   renderExtraDetalhesSections,
   renderDetalhesDrawer,
+  abrirDetalhesId,
+  onLimparAbrirDetalhesId,
+  refreshKey = 0,
 }) => {
   const [pessoas, setPessoas] = useState<PessoaCanonica[]>([]);
   const [tagsDisponiveis, setTagsDisponiveis] = useState<TagCanonica[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
+  const statusDisponiveis: PessoaStatus[] = [
+    'ativo',
+    'inativo',
+    ...(features.suportarStatusBloqueado ? (['bloqueado'] as const) : []),
+    ...(features.suportarStatusRemocao ? (['pediu_remocao'] as const) : []),
+  ];
+
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFiltro, setStatusFiltro] = useState<PessoaStatus | 'todos'>('ativo');
-  const [tipoFiltro, setTipoFiltro] = useState<PessoaTipo | 'todos'>('todos');
-  const [tagFiltroId, setTagFiltroId] = useState<string>('');
+  const [statusFiltros, setStatusFiltros] = useState<PessoaStatus[]>(() => [...statusDisponiveis]);
+  const [tiposFiltro, setTiposFiltro] = useState<PessoaTipo[]>(['pf', 'pj']);
+  const [tagsFiltroIds, setTagsFiltroIds] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+
+  const toggleStatusFiltro = (s: PessoaStatus) => {
+    setStatusFiltros((prev) => {
+      if (prev.includes(s)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((item) => item !== s);
+      }
+      return [...prev, s];
+    });
+  };
+
+  const toggleTipoFiltro = (t: PessoaTipo) => {
+    setTiposFiltro((prev) => {
+      if (prev.includes(t)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((item) => item !== t);
+      }
+      return [...prev, t];
+    });
+  };
+
+  const toggleTagFiltro = (tagId: string) => {
+    setTagsFiltroIds((prev) =>
+      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]
+    );
+  };
 
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -112,7 +153,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
 
   const suportarSelecao = Boolean(renderSelectionActions);
 
-  useEffect(() => {
+  const recarregarTags = useCallback(() => {
     if (provider.listarTags) {
       provider
         .listarTags()
@@ -121,19 +162,26 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
     }
   }, [provider]);
 
+  useEffect(() => {
+    recarregarTags();
+  }, [recarregarTags, refreshKey]);
+
   const carregarDados = useCallback(
     async (paginaAtual: number, limparLista: boolean) => {
       if (paginaAtual === 0) setIsLoading(true);
       else setIsLoadingMore(true);
 
       try {
+        const tipoParam: PessoaTipo | 'todos' =
+          tiposFiltro.length === 1 ? tiposFiltro[0] : 'todos';
+
         const res = await provider.listarPessoas({
           pagina: paginaAtual,
           termoBusca: searchTerm,
           itensPorPagina,
-          status: statusFiltro,
-          tipo: tipoFiltro,
-          tagIds: tagFiltroId ? [tagFiltroId] : undefined,
+          status: statusFiltros,
+          tipo: tipoParam,
+          tagIds: tagsFiltroIds.length > 0 ? tagsFiltroIds : undefined,
         });
 
         if (limparLista) {
@@ -152,13 +200,33 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
         setIsLoadingMore(false);
       }
     },
-    [provider, searchTerm, itensPorPagina, statusFiltro, tipoFiltro, tagFiltroId]
+    [provider, searchTerm, itensPorPagina, statusFiltros.join(','), tiposFiltro.join(','), tagsFiltroIds.join(',')]
   );
 
   const recarregar = useCallback(() => {
     setPage(0);
+    recarregarTags();
     carregarDados(0, true);
-  }, [carregarDados]);
+  }, [carregarDados, recarregarTags]);
+
+  useEffect(() => {
+    if (refreshKey > 0) {
+      recarregar();
+    }
+  }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (abrirDetalhesId && provider.obterPessoaPorId) {
+      provider
+        .obterPessoaPorId(abrirDetalhesId)
+        .then((p) => {
+          if (p) setPessoaDetalhes(p);
+        })
+        .finally(() => {
+          onLimparAbrirDetalhesId?.();
+        });
+    }
+  }, [abrirDetalhesId, provider, onLimparAbrirDetalhesId]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -276,16 +344,43 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
     }
   };
 
-  const statusOpcoes: Array<{ value: PessoaStatus | 'todos'; label: string }> = [
-    { value: 'ativo', label: 'Ativos' },
-    { value: 'inativo', label: 'Inativos' },
-    ...(features.suportarStatusRemocao
-      ? [{ value: 'pediu_remocao' as const, label: 'Remoção' }]
-      : []),
+  const statusOpcoes: Array<{
+    value: PessoaStatus;
+    label: string;
+    activeClass: string;
+  }> = [
+    {
+      value: 'ativo',
+      label: 'Ativos',
+      activeClass:
+        'bg-emerald-500/20 text-emerald-300 border-emerald-500/60 shadow-[0_0_10px_rgba(16,185,129,0.25)]',
+    },
+    {
+      value: 'inativo',
+      label: 'Inativos',
+      activeClass:
+        'bg-red-500/20 text-red-300 border-red-500/60 shadow-[0_0_10px_rgba(239,68,68,0.25)]',
+    },
     ...(features.suportarStatusBloqueado
-      ? [{ value: 'bloqueado' as const, label: 'Bloqueados' }]
+      ? [
+          {
+            value: 'bloqueado' as const,
+            label: 'Bloqueados',
+            activeClass:
+              'bg-orange-500/20 text-orange-300 border-orange-500/70 animate-pulse shadow-[0_0_12px_rgba(249,115,22,0.35)]',
+          },
+        ]
       : []),
-    { value: 'todos', label: 'Todos' },
+    ...(features.suportarStatusRemocao
+      ? [
+          {
+            value: 'pediu_remocao' as const,
+            label: 'Remoção',
+            activeClass:
+              'bg-amber-500/20 text-amber-300 border-amber-500/60 shadow-[0_0_10px_rgba(245,158,11,0.25)]',
+          },
+        ]
+      : []),
   ];
 
   const selectedPessoas = pessoas.filter((p) => p.id && selectedIds.has(p.id));
@@ -350,62 +445,99 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
           </div>
         </div>
 
-        {/* Linha de Filtros */}
+        {/* Linha de Filtros Cumulativos (Status + PF/PJ) */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-cosmic-light/10">
-          <div className="flex bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
-            {statusOpcoes.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setStatusFiltro(opt.value)}
-                className={clsx(
-                  'px-3 py-1 text-[11px] font-bold rounded-lg transition-all',
-                  statusFiltro === opt.value
-                    ? 'bg-brand-primary text-white shadow-sm'
-                    : 'text-cosmic-light hover:text-surface-light'
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1.5 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
+            {statusOpcoes.map((opt) => {
+              const ativo = statusFiltros.includes(opt.value);
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => toggleStatusFiltro(opt.value)}
+                  className={clsx(
+                    'px-3 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer',
+                    ativo
+                      ? opt.activeClass
+                      : 'border-transparent text-cosmic-light/60 hover:text-surface-light'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
           {features.suportarPJ !== false && (
-            <div className="flex bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
-              {(['todos', 'pf', 'pj'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTipoFiltro(t)}
-                  className={clsx(
-                    'px-2.5 py-1 text-[11px] font-bold rounded-lg uppercase transition-all',
-                    tipoFiltro === t
-                      ? 'bg-brand-primary text-white shadow-sm'
-                      : 'text-cosmic-light hover:text-surface-light'
-                  )}
-                >
-                  {t === 'todos' ? 'PF/PJ' : t}
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
+              {(['pf', 'pj'] as const).map((t) => {
+                const ativo = tiposFiltro.includes(t);
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => toggleTipoFiltro(t)}
+                    className={clsx(
+                      'px-3 py-1 text-[11px] font-bold rounded-lg uppercase border transition-all cursor-pointer',
+                      ativo
+                        ? t === 'pj'
+                          ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/60 shadow-sm'
+                          : 'bg-brand-primary/20 text-brand-primary border-brand-primary/60 shadow-sm'
+                        : 'border-transparent text-cosmic-light/60 hover:text-surface-light'
+                    )}
+                  >
+                    {t}
+                  </button>
+                );
+              })}
             </div>
           )}
-
-          {tagsDisponiveis.length > 0 && (
-            <select
-              value={tagFiltroId}
-              onChange={(e) => setTagFiltroId(e.target.value)}
-              className="bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl px-3 py-1.5 text-xs text-surface-light focus:outline-none focus:border-brand-primary"
-            >
-              <option value="">Todas as tags</option>
-              {tagsDisponiveis.map((tag) => (
-                <option key={tag.id} value={tag.id}>
-                  {tag.emoji ? `${tag.emoji} ` : ''}
-                  {tag.nome}
-                </option>
-              ))}
-            </select>
-          )}
         </div>
+
+        {/* Carrossel Horizontal de Tags (com rolagem discreta e toque no celular) */}
+        {tagsDisponiveis.length > 0 && (
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pt-2 pb-1.5 border-t border-cosmic-light/10 scroll-smooth touch-pan-x [scrollbar-width:thin] [scrollbar-color:rgba(59,189,217,0.28)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-cosmic-light/25 [&::-webkit-scrollbar-thumb]:rounded-full"
+          >
+            {tagsFiltroIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setTagsFiltroIds([])}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold border border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 transition-all cursor-pointer"
+              >
+                <X className="w-3 h-3" /> Limpar ({tagsFiltroIds.length})
+              </button>
+            )}
+            {tagsDisponiveis.map((tag) => {
+              const ativa = tagsFiltroIds.includes(tag.id);
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  onClick={() => toggleTagFiltro(tag.id)}
+                  style={
+                    ativa && tag.cor
+                      ? {
+                          borderColor: tag.cor,
+                          backgroundColor: `${tag.cor}28`,
+                          color: tag.cor,
+                        }
+                      : undefined
+                  }
+                  className={clsx(
+                    'shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap',
+                    ativa
+                      ? 'bg-brand-primary/20 border-brand-primary text-brand-primary shadow-sm'
+                      : 'bg-cosmic-void/60 border-cosmic-light/15 text-cosmic-light/80 hover:text-surface-light hover:border-cosmic-light/35'
+                  )}
+                >
+                  {tag.emoji && <span>{tag.emoji}</span>}
+                  <span>{tag.nome}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Barra de Ações em Lote (Seleção via Avatar) */}
@@ -457,7 +589,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
               mostrarColunaPix={Boolean(features.suportarPix)}
             />
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 min-w-0">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 min-w-0">
               <AnimatePresence>
                 {pessoas.map((pessoa, index) => {
                   const isLast = pessoas.length === index + 1;
@@ -508,6 +640,18 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
         tagsDisponiveis={tagsDisponiveis}
         onSave={handleSalvar}
         onBuscarSugestoesEndereco={onBuscarSugestoesEndereco}
+        onUploadAvatar={provider.uploadAvatar}
+        onCreateTag={
+          provider.criarTag
+            ? async (nome) => {
+                const nova = await provider.criarTag!(nome);
+                setTagsDisponiveis((prev) =>
+                  prev.some((t) => t.id === nova.id) ? prev : [...prev, nova]
+                );
+                return nova;
+              }
+            : undefined
+        }
         renderExtraFormSections={renderExtraFormSections}
       />
 

@@ -2,9 +2,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Save, UserPlus, UserCog, MapPin } from 'lucide-react';
+import { X, Save, UserPlus, UserCog, MapPin, Plus, Trash2, Star } from 'lucide-react';
+import { clsx } from 'clsx';
 import toast from 'react-hot-toast';
 import { Button } from '../../ui/Button.js';
+import { comprimirImagem, COMPRESSION_DEFAULTS } from '../../utils/imageUtils.js';
 import { FormEndereco, type EnderecoFormValue } from '../../enderecos/FormEndereco.js';
 import type { EnderecoBase } from '../../adapters/enderecoAdapter.js';
 import { IdentificacaoSection } from '../sections/IdentificacaoSection.js';
@@ -22,21 +24,32 @@ import type {
 export interface PessoaFormDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Quando informado, abre em modo edição; caso contrário, criação */
+  /** Quando informado, abre em modo edição (com id) ou pré-preenchido (sem id, ex: Google Sync) */
   pessoaInicial?: PessoaCanonica | null;
   features?: PessoasFeatureFlags;
   tagsDisponiveis?: TagCanonica[];
   onSave: (pessoa: PessoaCanonica) => Promise<void>;
   onBuscarSugestoesEndereco?: (termo: string) => Promise<EnderecoBase[]>;
+  onUploadAvatar?: (file: File, pessoaId?: string) => Promise<string>;
+  onCreateTag?: (nome: string) => Promise<TagCanonica>;
   onImageChange?: (file: File) => void;
   onImageRemove?: () => void;
   isCompressingAvatar?: boolean;
-  /** Slot para seções exclusivas de cada app (ex: configurações de gastos no VV) */
+  /** Slot para seções exclusivas de cada app (ex: configurações de gastos no VV, vínculos no CM&M) */
   renderExtraFormSections?: (ctx: {
     pessoa: PessoaCanonica;
     onChange: (patch: Partial<PessoaCanonica>) => void;
   }) => React.ReactNode;
 }
+
+const TIPOS_ENDERECO = [
+  { value: 'casa', label: 'Residencial / Casa' },
+  { value: 'fazenda', label: 'Fazenda / Sítio' },
+  { value: 'chacara', label: 'Chácara' },
+  { value: 'comercial', label: 'Comercial' },
+  { value: 'escritorio', label: 'Escritório' },
+  { value: 'outro', label: 'Outro' },
+];
 
 const criarPessoaVazia = (): PessoaCanonica => ({
   tipo: 'pf',
@@ -56,6 +69,7 @@ const criarPessoaVazia = (): PessoaCanonica => ({
   chavesPix: [],
   tags: [],
   enderecos: [],
+  relacionamentos: [],
 });
 
 const enderecoBaseParaForm = (end?: EnderecoBase): EnderecoFormValue => ({
@@ -69,8 +83,10 @@ const enderecoBaseParaForm = (end?: EnderecoBase): EnderecoFormValue => ({
   uf: end?.uf || '',
 });
 
-const enderecoFormParaBase = (val: EnderecoFormValue): EnderecoBase => ({
-  id: val.logradouroId,
+const enderecoFormParaBase = (val: EnderecoFormValue, anterior?: EnderecoBase): EnderecoBase => ({
+  id: val.logradouroId ?? anterior?.id,
+  tipo: anterior?.tipo || 'casa',
+  principal: anterior?.principal ?? false,
   cep: val.cep || null,
   logradouro: val.logradouro || '',
   bairro: val.bairro || null,
@@ -88,6 +104,8 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
   tagsDisponiveis = [],
   onSave,
   onBuscarSugestoesEndereco,
+  onUploadAvatar,
+  onCreateTag,
   onImageChange,
   onImageRemove,
   isCompressingAvatar = false,
@@ -95,6 +113,7 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
 }) => {
   const [form, setForm] = useState<PessoaCanonica>(criarPessoaVazia);
   const [isSaving, setIsSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -104,6 +123,26 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
 
   const handlePatch = (patch: Partial<PessoaCanonica>) => {
     setForm((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleAvatarUpload = async (file: File) => {
+    if (onImageChange) {
+      onImageChange(file);
+      return;
+    }
+    if (!onUploadAvatar) return;
+
+    setUploadingAvatar(true);
+    try {
+      const comprimido = await comprimirImagem(file, COMPRESSION_DEFAULTS.AVATAR);
+      const url = await onUploadAvatar(comprimido, form.id);
+      handlePatch({ avatarUrl: url });
+      toast.success('Foto atualizada!');
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao enviar foto.');
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   // Sugestões inteligentes para a PixSection a partir do CPF/CNPJ e contatos já digitados
@@ -122,19 +161,61 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
     };
   }, [form.documento, form.contatos]);
 
-  const enderecoAtualForm = useMemo(
+  const enderecoUnicoForm = useMemo(
     () => enderecoBaseParaForm(form.enderecos[0]),
     [form.enderecos]
   );
 
-  const handleEnderecoChange = (next: EnderecoFormValue) => {
-    const base = enderecoFormParaBase(next);
+  const handleEnderecoUnicoChange = (next: EnderecoFormValue) => {
+    const base = enderecoFormParaBase(next, form.enderecos[0]);
     const temAlgumDado = Boolean(
       base.cep || base.logradouro || base.bairro || base.numero || base.cidade
     );
     handlePatch({
-      enderecos: temAlgumDado ? [base, ...form.enderecos.slice(1)] : form.enderecos.slice(1),
+      enderecos: temAlgumDado ? [{ ...base, principal: true }, ...form.enderecos.slice(1)] : form.enderecos.slice(1),
     });
+  };
+
+  const handleAdicionarEndereco = () => {
+    const novo: EnderecoBase = {
+      tipo: 'casa',
+      principal: form.enderecos.length === 0,
+      cep: null,
+      logradouro: '',
+      bairro: null,
+      numero: null,
+      complemento: null,
+      cidade: null,
+      uf: 'SP',
+    };
+    handlePatch({ enderecos: [...form.enderecos, novo] });
+  };
+
+  const handleAtualizarEnderecoIdx = (idx: number, nextForm: EnderecoFormValue) => {
+    const nextList = form.enderecos.map((end, i) =>
+      i === idx ? enderecoFormParaBase(nextForm, end) : end
+    );
+    handlePatch({ enderecos: nextList });
+  };
+
+  const handleAlterarTipoEndereco = (idx: number, tipo: string) => {
+    handlePatch({
+      enderecos: form.enderecos.map((end, i) => (i === idx ? { ...end, tipo } : end)),
+    });
+  };
+
+  const handleDefinirEnderecoPrincipal = (idx: number) => {
+    handlePatch({
+      enderecos: form.enderecos.map((end, i) => ({ ...end, principal: i === idx })),
+    });
+  };
+
+  const handleRemoverEndereco = (idx: number) => {
+    const restantes = form.enderecos.filter((_, i) => i !== idx);
+    if (restantes.length > 0 && !restantes.some((e) => e.principal)) {
+      restantes[0] = { ...restantes[0], principal: true };
+    }
+    handlePatch({ enderecos: restantes });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -146,11 +227,15 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
 
     setIsSaving(true);
     try {
+      const enderecosValidos = form.enderecos.filter((end) =>
+        Boolean(end.logradouro?.trim() || end.cep?.trim())
+      );
       await onSave({
         ...form,
         nome: form.nome.trim(),
         apelido: form.apelido?.trim() || null,
         observacoes: form.observacoes?.trim() || null,
+        enderecos: enderecosValidos,
       });
       onClose();
     } catch (err: any) {
@@ -161,6 +246,7 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
   };
 
   const isEdicao = Boolean(pessoaInicial?.id);
+  const avatarEditable = Boolean(onImageChange || onUploadAvatar);
 
   return createPortal(
     <AnimatePresence>
@@ -216,9 +302,10 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
                 onChange={handlePatch}
                 suportarPJ={features.suportarPJ !== false}
                 suportarRG={Boolean(features.suportarRG)}
-                onImageChange={onImageChange}
+                suportarStatusBloqueado={Boolean(features.suportarStatusBloqueado)}
+                onImageChange={avatarEditable ? handleAvatarUpload : undefined}
                 onImageRemove={onImageRemove ?? (() => handlePatch({ avatarUrl: null }))}
-                isCompressingAvatar={isCompressingAvatar}
+                isCompressingAvatar={isCompressingAvatar || uploadingAvatar}
                 disabled={isSaving}
               />
 
@@ -244,7 +331,7 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
                 </>
               )}
 
-              {features.suportarEnderecos && (
+              {features.suportarEnderecos === 'unico' && (
                 <>
                   <hr className="border-cosmic-light/10" />
                   <div className="space-y-3">
@@ -252,13 +339,99 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
                       <MapPin className="w-4 h-4 text-brand-primary" /> Endereço
                     </h3>
                     <FormEndereco
-                      value={enderecoAtualForm}
-                      onChange={handleEnderecoChange}
+                      value={enderecoUnicoForm}
+                      onChange={handleEnderecoUnicoChange}
                       onBuscarSugestoes={onBuscarSugestoesEndereco}
                       onNotify={(msg, type) =>
                         type === 'error' ? toast.error(msg) : toast(msg)
                       }
                     />
+                  </div>
+                </>
+              )}
+
+              {features.suportarEnderecos === 'multiplos' && (
+                <>
+                  <hr className="border-cosmic-light/10" />
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-cosmic-light flex items-center gap-2">
+                        <MapPin className="w-4 h-4 text-brand-primary" /> Endereços ({form.enderecos.length})
+                      </h3>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={handleAdicionarEndereco}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-primary/15 text-brand-primary border border-brand-primary/30 hover:bg-brand-primary hover:text-white transition-all"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Adicionar Endereço
+                      </button>
+                    </div>
+
+                    {form.enderecos.length === 0 ? (
+                      <p className="text-xs text-cosmic-light/60 italic">
+                        Nenhum endereço cadastrado. Clique em &ldquo;Adicionar Endereço&rdquo; para informar.
+                      </p>
+                    ) : (
+                      <div className="space-y-4">
+                        {form.enderecos.map((end, idx) => (
+                          <div
+                            key={end.id || idx}
+                            className="p-4 rounded-2xl bg-cosmic-void/35 border border-cosmic-light/15 space-y-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-cosmic-light/10">
+                              <select
+                                value={end.tipo || 'casa'}
+                                disabled={isSaving}
+                                onChange={(e) => handleAlterarTipoEndereco(idx, e.target.value)}
+                                className="bg-surface-dark border border-cosmic-light/20 rounded-xl px-2.5 py-1 text-xs font-bold text-surface-light focus:outline-none focus:border-brand-primary"
+                              >
+                                {TIPOS_ENDERECO.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() => handleDefinirEnderecoPrincipal(idx)}
+                                  className={clsx(
+                                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all',
+                                    end.principal
+                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                                      : 'bg-white/5 text-cosmic-light hover:text-surface-light'
+                                  )}
+                                >
+                                  <Star className="w-3 h-3" />
+                                  {end.principal ? 'Principal' : 'Tornar Principal'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() => handleRemoverEndereco(idx)}
+                                  title="Remover endereço"
+                                  className="p-1.5 rounded-lg text-cosmic-light/70 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <FormEndereco
+                              value={enderecoBaseParaForm(end)}
+                              onChange={(val) => handleAtualizarEnderecoIdx(idx, val)}
+                              onBuscarSugestoes={onBuscarSugestoesEndereco}
+                              onNotify={(msg, type) =>
+                                type === 'error' ? toast.error(msg) : toast(msg)
+                              }
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -274,13 +447,14 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
                 </>
               )}
 
-              {features.suportarTags !== false && tagsDisponiveis.length > 0 && (
+              {features.suportarTags !== false && (tagsDisponiveis.length > 0 || Boolean(onCreateTag)) && (
                 <>
                   <hr className="border-cosmic-light/10" />
                   <TagsSection
                     tagsDisponiveis={tagsDisponiveis}
                     tagsSelecionadas={form.tags}
                     onChange={(tags) => handlePatch({ tags })}
+                    onCreateTag={onCreateTag}
                     disabled={isSaving}
                   />
                 </>

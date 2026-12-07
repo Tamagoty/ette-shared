@@ -4,7 +4,7 @@ import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { clsx } from 'clsx';
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-export type AvatarVariant = 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'default';
+export type AvatarVariant = 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'bloqueado' | 'default';
 
 export interface AvatarProps {
   src?: string | null;
@@ -50,10 +50,16 @@ const THEME_STYLES: Record<
     text: 'text-[var(--color-cosmic-light,#3BBDD9)]',
   },
   inativo: {
-    glow: 'bg-red-500/30 group-hover:bg-red-500/50',
-    border: 'border-red-500/40',
-    bg: 'bg-gradient-to-br from-red-500 to-[var(--color-surface-dark,#094559)]',
+    glow: 'bg-red-500/45 group-hover:bg-red-500/70',
+    border: 'border-transparent',
+    bg: 'bg-gradient-to-br from-red-400 to-red-600',
     text: 'text-red-400',
+  },
+  bloqueado: {
+    glow: 'bg-orange-500/50 group-hover:bg-orange-400/75',
+    border: 'border-transparent',
+    bg: 'bg-gradient-to-br from-orange-400 to-amber-600',
+    text: 'text-orange-400',
   },
 };
 
@@ -137,12 +143,9 @@ export const Avatar: React.FC<AvatarProps> = ({
           theme.bg
         )}
       >
-        {/* 3. Cápsula interna da imagem */}
+        {/* 3. Cápsula interna da imagem (sem borda dupla, apenas o contorno gloss externo) */}
         <div
-          className={clsx(
-            'w-full h-full rounded-full overflow-hidden bg-[var(--color-cosmic-void,#040F1A)] relative flex items-center justify-center border',
-            theme.border
-          )}
+          className="w-full h-full rounded-full overflow-hidden bg-[var(--color-cosmic-void,#040F1A)] relative flex items-center justify-center"
         >
           {showImage ? (
             <img

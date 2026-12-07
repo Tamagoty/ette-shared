@@ -1,6 +1,6 @@
 import React from 'react';
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-export type AvatarVariant = 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'default';
+export type AvatarVariant = 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'bloqueado' | 'default';
 export interface AvatarProps {
     src?: string | null;
     url?: string | null;

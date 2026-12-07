@@ -4,16 +4,18 @@ import type { PessoaCanonica, PessoasFeatureFlags, TagCanonica } from '../types.
 export interface PessoaFormDrawerProps {
     isOpen: boolean;
     onClose: () => void;
-    /** Quando informado, abre em modo edição; caso contrário, criação */
+    /** Quando informado, abre em modo edição (com id) ou pré-preenchido (sem id, ex: Google Sync) */
     pessoaInicial?: PessoaCanonica | null;
     features?: PessoasFeatureFlags;
     tagsDisponiveis?: TagCanonica[];
     onSave: (pessoa: PessoaCanonica) => Promise<void>;
     onBuscarSugestoesEndereco?: (termo: string) => Promise<EnderecoBase[]>;
+    onUploadAvatar?: (file: File, pessoaId?: string) => Promise<string>;
+    onCreateTag?: (nome: string) => Promise<TagCanonica>;
     onImageChange?: (file: File) => void;
     onImageRemove?: () => void;
     isCompressingAvatar?: boolean;
-    /** Slot para seções exclusivas de cada app (ex: configurações de gastos no VV) */
+    /** Slot para seções exclusivas de cada app (ex: configurações de gastos no VV, vínculos no CM&M) */
     renderExtraFormSections?: (ctx: {
         pessoa: PessoaCanonica;
         onChange: (patch: Partial<PessoaCanonica>) => void;

@@ -25,6 +25,15 @@ export interface TagCanonica {
     cor?: string | null;
     emoji?: string | null;
 }
+export interface RelacionamentoCanonico {
+    id?: string;
+    relacionadoId: string;
+    relacionadoNome?: string | null;
+    relacionadoApelido?: string | null;
+    relacionadoAvatarUrl?: string | null;
+    tipo: string;
+    observacao?: string | null;
+}
 export interface PessoaCanonica {
     id?: string;
     tipo: PessoaTipo;
@@ -52,6 +61,7 @@ export interface PessoaCanonica {
     chavesPix: ChavePixCanonica[];
     tags: TagCanonica[];
     enderecos: EnderecoBase[];
+    relacionamentos?: RelacionamentoCanonico[];
     criadoEm?: string | null;
     /** Registro original do app (para callbacks/slots específicos) */
     raw?: Record<string, any>;
@@ -75,8 +85,8 @@ export interface ListarPessoasParams {
     pagina: number;
     termoBusca: string;
     itensPorPagina: number;
-    status?: PessoaStatus | 'todos';
-    tipo?: PessoaTipo | 'todos';
+    status?: PessoaStatus | PessoaStatus[] | 'todos';
+    tipo?: PessoaTipo | PessoaTipo[] | 'todos';
     tagIds?: string[];
     ordenacao?: 'nome' | 'recente';
 }
@@ -92,5 +102,7 @@ export interface PessoasDataProvider {
     excluirPessoa?: (id: string) => Promise<void>;
     toggleStatusPessoa?: (id: string, novoAtivo: boolean) => Promise<void>;
     listarTags?: () => Promise<TagCanonica[]>;
+    criarTag?: (nome: string) => Promise<TagCanonica>;
+    uploadAvatar?: (file: File, pessoaId?: string) => Promise<string>;
 }
 //# sourceMappingURL=types.d.ts.map
