@@ -1,6 +1,6 @@
 {
   "name": "@ette/shared",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Biblioteca compartilhada de UI e utilitários do ecossistema Ettê",
   "type": "module",
   "main": "./dist/index.js",
@@ -44,6 +44,11 @@
       "types": "./dist/pessoas/index.d.ts",
       "import": "./dist/pessoas/index.js",
       "default": "./dist/pessoas/index.js"
+    },
+    "./ponto": {
+      "types": "./dist/ponto/index.d.ts",
+      "import": "./dist/ponto/index.js",
+      "default": "./dist/ponto/index.js"
     },
     "./adapters": {
       "types": "./dist/adapters/index.d.ts",
