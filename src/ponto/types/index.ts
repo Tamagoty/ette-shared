@@ -57,6 +57,7 @@ export interface PontoColaboradorResumo {
   apelido?: string | null;
   avatar_url?: string | null;
   cargo?: string | null;
+  salario_base?: number | null;
   ativo?: boolean;
 }
 
@@ -170,6 +171,11 @@ export interface PontoResumoMensal {
   valorTotalDiarias: number;
   diasInconsistentes: number;
   diasTrabalhados: number;
+  diasFalta: number;
+  salarioBase: number;
+  cargaSemanalMin: number;
+  descontoFaltas: number;
+  valorRemunerado: number;
 }
 
 export interface PontoFeatureFlags {

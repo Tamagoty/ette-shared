@@ -6,6 +6,7 @@ export interface IdentificacaoSectionProps {
     suportarPJ?: boolean;
     suportarRG?: boolean;
     suportarStatusBloqueado?: boolean;
+    ocultarTogglesHeader?: boolean;
     onImageChange?: (file: File) => void;
     onImageRemove?: () => void;
     isCompressingAvatar?: boolean;

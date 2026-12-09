@@ -34,6 +34,7 @@ export interface PontoColaboradorResumo {
     apelido?: string | null;
     avatar_url?: string | null;
     cargo?: string | null;
+    salario_base?: number | null;
     ativo?: boolean;
 }
 export interface PontoColaboradorJornada {
@@ -131,6 +132,11 @@ export interface PontoResumoMensal {
     valorTotalDiarias: number;
     diasInconsistentes: number;
     diasTrabalhados: number;
+    diasFalta: number;
+    salarioBase: number;
+    cargaSemanalMin: number;
+    descontoFaltas: number;
+    valorRemunerado: number;
 }
 export interface PontoFeatureFlags {
     /** Por padrão false: gestor lança/controla o ponto. Ativar quando colaboradores baterem ponto no PWA */

@@ -1,5 +1,5 @@
 // src/ponto/components/FolhaPontoPage.tsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import {
   Clock,
@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Wallet,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Button } from '../../ui/Button.js';
@@ -85,11 +86,25 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
   const [loading, setLoading] = useState(false);
 
   // Modais / Drawers
-  const [diaEditando, setDiaEditando] = useState<PontoDiaCalculado | null>(null);
+  const [dataEditando, setDataEditando] = useState<string | null>(null);
   const [dataJustificativa, setDataJustificativa] = useState<string | null>(null);
   const [jornadaDrawerAberto, setJornadaDrawerAberto] = useState(false);
   const [printModalAberto, setPrintModalAberto] = useState(false);
   const [salvandoFechamento, setSalvandoFechamento] = useState(false);
+  const [diasProcessando, setDiasProcessando] = useState<Set<string>>(() => new Set());
+  const diasProcessandoRef = useRef<Set<string>>(new Set());
+
+  const iniciarProcessamentoDia = useCallback((data: string): boolean => {
+    if (diasProcessandoRef.current.has(data)) return false;
+    diasProcessandoRef.current.add(data);
+    setDiasProcessando(new Set(diasProcessandoRef.current));
+    return true;
+  }, []);
+
+  const finalizarProcessamentoDia = useCallback((data: string) => {
+    diasProcessandoRef.current.delete(data);
+    setDiasProcessando(new Set(diasProcessandoRef.current));
+  }, []);
 
   // Seleciona primeiro colaborador automaticamente
   useEffect(() => {
@@ -149,8 +164,14 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
         ocorrencias,
         jornada: vinculoJornada?.jornada || null,
         valorDiariaColaborador: vinculoJornada?.valor_diaria ?? null,
+        salarioBase: colaboradorSelecionado?.salario_base ?? null,
       }),
-    [competencia, registros, ocorrencias, vinculoJornada]
+    [competencia, registros, ocorrencias, vinculoJornada, colaboradorSelecionado]
+  );
+
+  const diaEditando = useMemo<PontoDiaCalculado | null>(
+    () => (dataEditando ? resumo.dias.find((d) => d.data === dataEditando) || null : null),
+    [dataEditando, resumo.dias]
   );
 
   const isFechado = fechamento?.status === 'fechado' || fechamento?.status === 'assinado';
@@ -163,7 +184,7 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
     motivo_ajuste?: string;
   }) => {
     if (!colaboradorId) return;
-    await pontoService.registrarBatida(supabase, {
+    const novo = await pontoService.registrarBatida(supabase, {
       pessoa_id: colaboradorId,
       data_referencia: params.data_referencia,
       tipo: params.tipo,
@@ -172,8 +193,8 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
       observacao: params.observacao,
       motivo_ajuste: params.motivo_ajuste,
     });
+    setRegistros((prev) => [...prev, novo]);
     toast.success('Batida registrada!');
-    await carregarDadosColaborador();
   };
 
   const handleRegistrarDiaria = async (params: {
@@ -183,17 +204,27 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
     observacao?: string;
   }) => {
     if (!colaboradorId) return;
-    await pontoService.registrarDiaria(supabase, {
-      pessoa_id: colaboradorId,
-      data_referencia: params.data_referencia,
-      tipo_diaria: params.tipo_diaria,
-      valor_diaria_aplicado: params.valor_diaria_aplicado,
-      observacao: params.observacao,
-    });
-    toast.success(
-      params.tipo_diaria === 'meia_diaria' ? 'Meia-diária registrada!' : 'Diária registrada!'
-    );
-    await carregarDadosColaborador();
+    if (!iniciarProcessamentoDia(params.data_referencia)) return;
+    try {
+      const novo = await pontoService.registrarDiaria(supabase, {
+        pessoa_id: colaboradorId,
+        data_referencia: params.data_referencia,
+        tipo_diaria: params.tipo_diaria,
+        valor_diaria_aplicado: params.valor_diaria_aplicado,
+        observacao: params.observacao,
+      });
+      setRegistros((prev) => [
+        ...prev.filter((r) => r.data_referencia !== params.data_referencia),
+        novo,
+      ]);
+      toast.success(
+        params.tipo_diaria === 'meia_diaria' ? 'Meia-diária registrada!' : 'Diária registrada!'
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao registrar diária.');
+    } finally {
+      finalizarProcessamentoDia(params.data_referencia);
+    }
   };
 
   const handleLancarDiariaRapida = async (data: string, tipo: 'diaria' | 'meia_diaria') => {
@@ -214,8 +245,22 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
 
   const handleExcluirRegistro = async (id: string) => {
     await pontoService.excluirRegistro(supabase, id);
+    setRegistros((prev) => prev.filter((r) => r.id !== id));
     toast.success('Registro removido.');
-    await carregarDadosColaborador();
+  };
+
+  const handleExcluirRegistrosDia = async (data: string) => {
+    if (!colaboradorId) return;
+    if (!iniciarProcessamentoDia(data)) return;
+    try {
+      await pontoService.excluirRegistrosDia(supabase, colaboradorId, data);
+      setRegistros((prev) => prev.filter((r) => r.data_referencia !== data));
+      toast.success('Marcação do dia removida.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao remover marcação do dia.');
+    } finally {
+      finalizarProcessamentoDia(data);
+    }
   };
 
   const handleSalvarOcorrencia = async (params: {
@@ -226,7 +271,7 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
     observacao?: string;
     geral?: boolean;
   }) => {
-    await pontoService.salvarOcorrencia(supabase, {
+    const nova = await pontoService.salvarOcorrencia(supabase, {
       pessoa_id: params.geral ? null : colaboradorId,
       data_inicio: params.data_inicio,
       data_fim: params.data_fim,
@@ -234,26 +279,26 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
       abona_horas: params.abona_horas,
       observacao: params.observacao,
     });
+    setOcorrencias((prev) => [...prev, nova]);
     toast.success('Ocorrência registrada!');
-    await carregarDadosColaborador();
   };
 
   const handleExcluirOcorrencia = async (id: string) => {
     await pontoService.excluirOcorrencia(supabase, id);
+    setOcorrencias((prev) => prev.filter((o) => o.id !== id));
     toast.success('Ocorrência removida.');
-    await carregarDadosColaborador();
   };
 
   const handleVincularJornada = async (jornadaId: string) => {
     if (!colaboradorId || !jornadaId) return;
     const j = jornadas.find((item) => item.id === jornadaId);
-    await pontoService.vincularJornadaColaborador(supabase, {
+    const novoVinculo = await pontoService.vincularJornadaColaborador(supabase, {
       pessoa_id: colaboradorId,
       jornada_id: jornadaId,
       valor_diaria: j?.valor_diaria_padrao ?? null,
     });
+    setVinculoJornada(novoVinculo);
     toast.success('Jornada vinculada ao colaborador!');
-    await carregarDadosColaborador();
   };
 
   const handleToggleFechamento = async () => {
@@ -408,7 +453,12 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
 
       {/* KPIs do Mês */}
       {colaboradorSelecionado && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div
+          className={clsx(
+            'grid grid-cols-2 gap-3',
+            resumo.salarioBase > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+          )}
+        >
           <div className="p-3.5 rounded-2xl bg-surface-dark/60 border border-cosmic-light/15">
             <span className="text-[10px] uppercase font-bold text-cosmic-light/70">
               Trabalhado ({resumo.diasTrabalhados}d)
@@ -443,6 +493,24 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
               )}
             </p>
           </div>
+          {resumo.salarioBase > 0 && (
+            <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/25">
+              <span className="text-[10px] uppercase font-bold text-sky-300 flex items-center gap-1">
+                <Wallet className="w-3 h-3" /> Remunerado
+              </span>
+              <p className="text-lg font-mono font-extrabold text-sky-200 mt-0.5">
+                R$ {resumo.valorRemunerado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+              <p className="text-[10px] text-cosmic-light/70 mt-0.5 truncate">
+                Base: R$ {resumo.salarioBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {resumo.descontoFaltas > 0 && (
+                  <span className="text-rose-400 font-bold ml-1">
+                    (-R$ {resumo.descontoFaltas.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                  </span>
+                )}
+              </p>
+            </div>
+          )}
           <div className="p-3.5 rounded-2xl bg-cosmic-void/60 border border-cosmic-light/15">
             <span className="text-[10px] uppercase font-bold text-cosmic-light/70">
               Status da Competência
@@ -480,9 +548,11 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
           resumo={resumo}
           bloqueado={isFechado}
           suportarDiaristas={suportarDiaristas}
-          onEditarDia={(dia) => setDiaEditando(dia)}
+          diasProcessando={diasProcessando}
+          onEditarDia={(dia) => setDataEditando(dia.data)}
           onLancarJustificativa={(data) => setDataJustificativa(data)}
           onLancarDiariaRapida={handleLancarDiariaRapida}
+          onExcluirRegistrosDia={handleExcluirRegistrosDia}
           onExcluirOcorrencia={handleExcluirOcorrencia}
         />
       )}
@@ -490,7 +560,7 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
       {/* Modais e Drawers */}
       <AjustePontoModal
         isOpen={Boolean(diaEditando)}
-        onClose={() => setDiaEditando(null)}
+        onClose={() => setDataEditando(null)}
         dia={diaEditando}
         colaboradorNome={colaboradorSelecionado?.nome || ''}
         suportarDiaristas={suportarDiaristas}

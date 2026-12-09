@@ -161,6 +161,15 @@ export const pontoService = {
         if (error)
             throw error;
     },
+    async excluirRegistrosDia(supabase, pessoaId, dataReferencia) {
+        const { error } = await supabase
+            .from('ponto_registros')
+            .delete()
+            .eq('pessoa_id', pessoaId)
+            .eq('data_referencia', dataReferencia);
+        if (error)
+            throw error;
+    },
     // ---------------- OCORRÊNCIAS ----------------
     async listarOcorrenciasCompetencia(supabase, pessoaId, competencia) {
         const [ano, mes] = competencia.split('-').map(Number);

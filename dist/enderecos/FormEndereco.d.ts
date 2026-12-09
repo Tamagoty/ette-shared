@@ -23,6 +23,8 @@ export interface FormEnderecoProps {
     onNotify?: (message: string, type?: 'info' | 'error') => void;
     /** Trava edição de rua/bairro quando selecionado logradouro do banco ou CEP específico */
     lockOnSelect?: boolean;
+    /** Ações extras renderizadas na linha do título "Endereço" (ex: tipo, principal, remover) */
+    headerActions?: React.ReactNode;
     className?: string;
 }
 export declare const FormEndereco: React.FC<FormEnderecoProps>;

@@ -12,6 +12,7 @@ export interface IdentificacaoSectionProps {
   suportarPJ?: boolean;
   suportarRG?: boolean;
   suportarStatusBloqueado?: boolean;
+  ocultarTogglesHeader?: boolean;
   onImageChange?: (file: File) => void;
   onImageRemove?: () => void;
   isCompressingAvatar?: boolean;
@@ -24,6 +25,7 @@ export const IdentificacaoSection: React.FC<IdentificacaoSectionProps> = ({
   suportarPJ = true,
   suportarRG = false,
   suportarStatusBloqueado = false,
+  ocultarTogglesHeader = false,
   onImageChange,
   onImageRemove,
   isCompressingAvatar = false,
@@ -62,97 +64,101 @@ export const IdentificacaoSection: React.FC<IdentificacaoSectionProps> = ({
         />
 
         <div className="flex-1 w-full space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {suportarPJ && (
-              <div className="inline-flex bg-surface-dark border border-cosmic-light/20 rounded-xl p-1">
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handleTipoChange('pf')}
-                  className={clsx(
-                    'px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all',
-                    !isPJ
-                      ? 'bg-brand-primary text-white shadow-sm'
-                      : 'text-cosmic-light hover:text-surface-light'
-                  )}
-                >
-                  <User className="w-3.5 h-3.5" /> Pessoa Física
-                </button>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handleTipoChange('pj')}
-                  className={clsx(
-                    'px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all',
-                    isPJ
-                      ? 'bg-brand-primary text-white shadow-sm'
-                      : 'text-cosmic-light hover:text-surface-light'
-                  )}
-                >
-                  <Building2 className="w-3.5 h-3.5" /> Pessoa Jurídica
-                </button>
-              </div>
-            )}
-
-            {suportarStatusBloqueado && (
-              <div className="inline-flex bg-surface-dark border border-cosmic-light/20 rounded-xl p-1">
-                {([
-                  { value: 'ativo', label: 'Ativo', activeCls: 'bg-emerald-500 text-white' },
-                  { value: 'inativo', label: 'Inativo', activeCls: 'bg-slate-600 text-white' },
-                  { value: 'bloqueado', label: 'Bloqueado', activeCls: 'bg-red-500 text-white' },
-                ] as const).map((st) => (
+          {!ocultarTogglesHeader && (suportarPJ || suportarStatusBloqueado) && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {suportarPJ && (
+                <div className="inline-flex bg-surface-dark border border-cosmic-light/20 rounded-xl p-1">
                   <button
-                    key={st.value}
                     type="button"
                     disabled={disabled}
-                    onClick={() => handleStatusChange(st.value)}
+                    onClick={() => handleTipoChange('pf')}
                     className={clsx(
-                      'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all',
-                      pessoa.status === st.value
-                        ? st.activeCls
+                      'px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all',
+                      !isPJ
+                        ? 'bg-brand-primary text-white shadow-sm'
                         : 'text-cosmic-light hover:text-surface-light'
                     )}
                   >
-                    {st.label}
+                    <User className="w-3.5 h-3.5" /> Pessoa Física
                   </button>
-                ))}
-              </div>
-            )}
-          </div>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => handleTipoChange('pj')}
+                    className={clsx(
+                      'px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all',
+                      isPJ
+                        ? 'bg-brand-primary text-white shadow-sm'
+                        : 'text-cosmic-light hover:text-surface-light'
+                    )}
+                  >
+                    <Building2 className="w-3.5 h-3.5" /> Pessoa Jurídica
+                  </button>
+                </div>
+              )}
 
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-cosmic-light ml-1">
-              {isPJ ? 'Razão Social *' : 'Nome Completo *'}
-            </label>
-            <input
-              type="text"
-              required
-              disabled={disabled}
-              value={pessoa.nome}
-              onChange={(e) => onChange({ nome: e.target.value })}
-              placeholder={isPJ ? 'Nome empresarial...' : 'Nome completo...'}
-              className="w-full bg-surface-dark border border-cosmic-light/20 rounded-xl px-3.5 py-2.5 text-sm text-surface-light focus:outline-none focus:border-brand-primary transition-all"
-            />
+              {suportarStatusBloqueado && (
+                <div className="inline-flex bg-surface-dark border border-cosmic-light/20 rounded-xl p-1">
+                  {([
+                    { value: 'ativo', label: 'Ativo', activeCls: 'bg-emerald-500 text-white' },
+                    { value: 'inativo', label: 'Inativo', activeCls: 'bg-slate-600 text-white' },
+                    { value: 'bloqueado', label: 'Bloqueado', activeCls: 'bg-red-500 text-white' },
+                  ] as const).map((st) => (
+                    <button
+                      key={st.value}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => handleStatusChange(st.value)}
+                      className={clsx(
+                        'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all',
+                        pessoa.status === st.value
+                          ? st.activeCls
+                          : 'text-cosmic-light hover:text-surface-light'
+                      )}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-cosmic-light ml-1">
+                {isPJ ? 'Razão Social *' : 'Nome Completo *'}
+              </label>
+              <input
+                type="text"
+                required
+                disabled={disabled}
+                value={pessoa.nome}
+                onChange={(e) => onChange({ nome: e.target.value })}
+                placeholder={isPJ ? 'Nome empresarial...' : 'Nome completo...'}
+                className="w-full bg-surface-dark border border-cosmic-light/20 rounded-xl px-3.5 py-2.5 text-sm text-surface-light focus:outline-none focus:border-brand-primary transition-all"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-cosmic-light ml-1">
+                {isPJ ? 'Nome Fantasia' : 'Apelido'}
+              </label>
+              <input
+                type="text"
+                disabled={disabled}
+                value={pessoa.apelido || ''}
+                onChange={(e) => onChange({ apelido: e.target.value || null })}
+                placeholder={isPJ ? 'Nome fantasia...' : 'Como prefere ser chamado...'}
+                className="w-full bg-surface-dark border border-cosmic-light/20 rounded-xl px-3.5 py-2.5 text-sm text-surface-light focus:outline-none focus:border-brand-primary transition-all"
+              />
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Apelido / Nome Fantasia + Documento + Nascimento */}
+      {/* Documento + Nascimento (+ IE para PJ) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-cosmic-light ml-1">
-            {isPJ ? 'Nome Fantasia' : 'Apelido / Como prefere ser chamado'}
-          </label>
-          <input
-            type="text"
-            disabled={disabled}
-            value={pessoa.apelido || ''}
-            onChange={(e) => onChange({ apelido: e.target.value || null })}
-            placeholder={isPJ ? 'Nome fantasia...' : 'Apelido...'}
-            className="w-full bg-surface-dark/70 border border-cosmic-light/20 rounded-xl px-3.5 py-2.5 text-sm text-surface-light focus:outline-none focus:border-brand-primary transition-all"
-          />
-        </div>
-
         <div className="space-y-1">
           <label className="text-xs font-medium text-cosmic-light ml-1 flex items-center gap-1">
             <FileText className="w-3.5 h-3.5 text-brand-primary" />
@@ -182,17 +188,17 @@ export const IdentificacaoSection: React.FC<IdentificacaoSectionProps> = ({
           />
         </div>
 
-        {suportarRG && (
+        {suportarRG && isPJ && (
           <div className="space-y-1">
             <label className="text-xs font-medium text-cosmic-light ml-1">
-              {isPJ ? 'Inscrição Estadual' : 'RG'}
+              Inscrição Estadual
             </label>
             <input
               type="text"
               disabled={disabled}
               value={pessoa.rgIe || ''}
               onChange={(e) => onChange({ rgIe: e.target.value || null })}
-              placeholder={isPJ ? 'IE...' : 'RG...'}
+              placeholder="IE..."
               className="w-full bg-surface-dark/70 border border-cosmic-light/20 rounded-xl px-3.5 py-2.5 text-sm font-mono text-surface-light focus:outline-none focus:border-brand-primary transition-all"
             />
           </div>

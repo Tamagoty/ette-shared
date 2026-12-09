@@ -1,5 +1,6 @@
 import React from 'react';
 import type { EnderecoBase } from '../../adapters/enderecoAdapter.js';
+import { type EmpresaPjSugestao } from '../sections/ProfissionalSection.js';
 import type { PessoaCanonica, PessoasFeatureFlags, TagCanonica } from '../types.js';
 export interface PessoaFormDrawerProps {
     isOpen: boolean;
@@ -10,6 +11,7 @@ export interface PessoaFormDrawerProps {
     tagsDisponiveis?: TagCanonica[];
     onSave: (pessoa: PessoaCanonica) => Promise<void>;
     onBuscarSugestoesEndereco?: (termo: string) => Promise<EnderecoBase[]>;
+    onBuscarEmpresas?: (termo: string) => Promise<EmpresaPjSugestao[]>;
     onUploadAvatar?: (file: File, pessoaId?: string) => Promise<string>;
     onCreateTag?: (nome: string) => Promise<TagCanonica>;
     onImageChange?: (file: File) => void;

@@ -121,7 +121,9 @@ export const FolhaPontoPrintModal: React.FC<FolhaPontoPrintModalProps> = ({
           </table>
 
           {/* Totais */}
-          <div className="grid grid-cols-4 gap-2 bg-slate-100 p-3 rounded-lg border border-slate-200 font-mono">
+          <div
+            className={`grid ${resumo.salarioBase > 0 ? 'grid-cols-5' : 'grid-cols-4'} gap-2 bg-slate-100 p-3 rounded-lg border border-slate-200 font-mono`}
+          >
             <div>
               <span className="text-[10px] uppercase text-slate-500 block font-sans font-bold">Trabalhado</span>
               <span className="font-bold text-sm">{formatarMinutosHHMM(resumo.totalTrabalhadoMin)}</span>
@@ -142,6 +144,19 @@ export const FolhaPontoPrintModal: React.FC<FolhaPontoPrintModalProps> = ({
                 {resumo.totalDiarias} d{resumo.valorTotalDiarias > 0 ? ` (R$ ${resumo.valorTotalDiarias.toFixed(2)})` : ''}
               </span>
             </div>
+            {resumo.salarioBase > 0 && (
+              <div>
+                <span className="text-[10px] uppercase text-slate-500 block font-sans font-bold">Remunerado</span>
+                <span className="font-bold text-sm">
+                  R$ {resumo.valorRemunerado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+                {resumo.descontoFaltas > 0 && (
+                  <span className="block text-[9px] text-rose-600 font-sans">
+                    Desc. faltas: -R$ {resumo.descontoFaltas.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Assinaturas */}

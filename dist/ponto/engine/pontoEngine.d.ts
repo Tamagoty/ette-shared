@@ -23,6 +23,7 @@ export declare function calcularEspelhoMensal(params: {
     ocorrencias: PontoOcorrencia[];
     jornada?: PontoJornada | null;
     valorDiariaColaborador?: number | null;
+    salarioBase?: number | null;
     hojeISO?: string;
 }): PontoResumoMensal;
 //# sourceMappingURL=pontoEngine.d.ts.map

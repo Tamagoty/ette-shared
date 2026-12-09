@@ -41,6 +41,8 @@ export interface PessoasPageProps {
   emptyText?: string;
   /** Busca sugestões de logradouros para o FormEndereco interno */
   onBuscarSugestoesEndereco?: (termo: string) => Promise<EnderecoBase[]>;
+  /** Busca empresas (PJ) cadastradas para vínculo profissional */
+  onBuscarEmpresas?: (termo: string) => Promise<Array<{ id: string; nome: string; apelido?: string | null; isEmpresaPropria?: boolean }>>;
   /** Slot para ações extras na barra superior (ex: botão Google Sync, Exportar) */
   renderHeaderActions?: (ctx: { recarregar: () => void }) => React.ReactNode;
   /** Slot para ações em lote quando cards/linhas estão selecionados via Avatar */
@@ -85,6 +87,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
   loadingText = 'Carregando cadastros...',
   emptyText = 'Nenhuma pessoa encontrada para os filtros informados.',
   onBuscarSugestoesEndereco,
+  onBuscarEmpresas,
   renderHeaderActions,
   renderSelectionActions,
   renderExtraBadges,
@@ -640,6 +643,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
         tagsDisponiveis={tagsDisponiveis}
         onSave={handleSalvar}
         onBuscarSugestoesEndereco={onBuscarSugestoesEndereco}
+        onBuscarEmpresas={onBuscarEmpresas}
         onUploadAvatar={provider.uploadAvatar}
         onCreateTag={
           provider.criarTag

@@ -48,6 +48,7 @@ export interface PessoaCanonica {
     solicitouRemocao?: boolean;
     falecido?: boolean;
     empresa?: string | null;
+    empresaPjId?: string | null;
     departamento?: string | null;
     funcao?: string | null;
     observacoes?: string | null;

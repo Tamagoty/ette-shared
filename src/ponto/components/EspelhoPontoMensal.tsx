@@ -17,9 +17,11 @@ export interface EspelhoPontoMensalProps {
   resumo: PontoResumoMensal;
   bloqueado?: boolean;
   suportarDiaristas?: boolean;
+  diasProcessando?: Set<string>;
   onEditarDia: (dia: PontoDiaCalculado) => void;
   onLancarJustificativa: (data: string) => void;
   onLancarDiariaRapida?: (data: string, tipo: 'diaria' | 'meia_diaria') => void;
+  onExcluirRegistrosDia?: (data: string) => void;
   onExcluirOcorrencia?: (ocorrenciaId: string) => void;
 }
 
@@ -29,9 +31,11 @@ export const EspelhoPontoMensal: React.FC<EspelhoPontoMensalProps> = ({
   resumo,
   bloqueado = false,
   suportarDiaristas = true,
+  diasProcessando,
   onEditarDia,
   onLancarJustificativa,
   onLancarDiariaRapida,
+  onExcluirRegistrosDia,
   onExcluirOcorrencia,
 }) => {
   return (
@@ -175,44 +179,64 @@ export const EspelhoPontoMensal: React.FC<EspelhoPontoMensalProps> = ({
 
                   {!bloqueado && (
                     <td className="py-2 px-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        {suportarDiaristas && onLancarDiariaRapida && (
-                          <>
+                      {(() => {
+                        const processando = diasProcessando?.has(dia.data) ?? false;
+                        return (
+                          <div className="inline-flex items-center gap-1">
+                            {suportarDiaristas && onLancarDiariaRapida && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={processando}
+                                  onClick={() => onLancarDiariaRapida(dia.data, 'diaria')}
+                                  title="Marcar Diária Inteira"
+                                  className="px-1.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/25 text-emerald-300 text-[10px] font-bold cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                  1d
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={processando}
+                                  onClick={() => onLancarDiariaRapida(dia.data, 'meia_diaria')}
+                                  title="Marcar Meia-diária"
+                                  className="px-1.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/25 text-amber-300 text-[10px] font-bold cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                  ½d
+                                </button>
+                              </>
+                            )}
                             <button
                               type="button"
-                              onClick={() => onLancarDiariaRapida(dia.data, 'diaria')}
-                              title="Marcar Diária Inteira"
-                              className="px-1.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/25 text-emerald-300 text-[10px] font-bold cursor-pointer transition-colors"
+                              disabled={processando}
+                              onClick={() => onEditarDia(dia)}
+                              title="Lançar / Editar Ponto"
+                              className="p-1.5 rounded-lg bg-cosmic-void/60 text-cosmic-light/80 hover:text-brand-primary hover:bg-brand-primary/15 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                             >
-                              1d
+                              <Edit2 className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
-                              onClick={() => onLancarDiariaRapida(dia.data, 'meia_diaria')}
-                              title="Marcar Meia-diária"
-                              className="px-1.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/25 text-amber-300 text-[10px] font-bold cursor-pointer transition-colors"
+                              disabled={processando}
+                              onClick={() => onLancarJustificativa(dia.data)}
+                              title="Lançar Ocorrência / Atestado"
+                              className="p-1.5 rounded-lg bg-cosmic-void/60 text-cosmic-light/80 hover:text-sky-300 hover:bg-sky-500/15 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                             >
-                              ½d
+                              <FileText className="w-3.5 h-3.5" />
                             </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onEditarDia(dia)}
-                          title="Lançar / Editar Ponto"
-                          className="p-1.5 rounded-lg bg-cosmic-void/60 text-cosmic-light/80 hover:text-brand-primary hover:bg-brand-primary/15 cursor-pointer transition-colors"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onLancarJustificativa(dia.data)}
-                          title="Lançar Ocorrência / Atestado"
-                          className="p-1.5 rounded-lg bg-cosmic-void/60 text-cosmic-light/80 hover:text-sky-300 hover:bg-sky-500/15 cursor-pointer transition-colors"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                            {dia.registros.length > 0 && onExcluirRegistrosDia && (
+                              <button
+                                type="button"
+                                disabled={processando}
+                                onClick={() => onExcluirRegistrosDia(dia.data)}
+                                title="Remover marcação do dia"
+                                className="p-1.5 rounded-lg bg-cosmic-void/60 text-cosmic-light/70 hover:text-rose-400 hover:bg-rose-500/15 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                   )}
                 </tr>

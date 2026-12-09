@@ -32,6 +32,8 @@ export interface FormEnderecoProps {
   onNotify?: (message: string, type?: 'info' | 'error') => void;
   /** Trava edição de rua/bairro quando selecionado logradouro do banco ou CEP específico */
   lockOnSelect?: boolean;
+  /** Ações extras renderizadas na linha do título "Endereço" (ex: tipo, principal, remover) */
+  headerActions?: React.ReactNode;
   className?: string;
 }
 
@@ -43,6 +45,7 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
   showSemNumeroHint = true,
   onNotify,
   lockOnSelect = false,
+  headerActions,
   className,
 }) => {
   const [buscandoCep, setBuscandoCep] = useState(false);
@@ -216,28 +219,31 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
         className
       )}
     >
-      {/* Cabeçalho com Badges de Cidade / UF */}
+      {/* Cabeçalho com Badges de Cidade / UF e ações opcionais */}
       <div className="flex flex-wrap items-center justify-between border-b border-[var(--color-cosmic-light,#3BBDD9)]/10 pb-3 gap-2">
-        <h3 className="text-base font-heading font-bold text-[var(--color-brand-primary,#3BAA51)] flex items-center gap-2">
-          <MapPin size={18} />
-          Endereço
-        </h3>
+        <div className="flex items-center gap-2 flex-wrap">
+          <h3 className="text-base font-heading font-bold text-[var(--color-brand-primary,#3BAA51)] flex items-center gap-2">
+            <MapPin size={18} />
+            Endereço
+          </h3>
+          {(value.cidade || value.uf) && (
+            <div className="flex items-center gap-1.5">
+              <Map className="w-3.5 h-3.5 text-[var(--color-cosmic-light,#8EAEBD)]/60 hidden sm:block" />
+              {value.cidade && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold border bg-[var(--color-brand-primary,#3BAA51)]/10 text-[var(--color-surface-light,#F0F9FF)] border-[var(--color-brand-primary,#3BAA51)]/30">
+                  {value.cidade}
+                </span>
+              )}
+              {value.uf && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold border bg-amber-400/10 text-amber-400 border-amber-400/30">
+                  {value.uf}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
 
-        {(value.cidade || value.uf) && (
-          <div className="flex items-center gap-2">
-            <Map className="w-3.5 h-3.5 text-[var(--color-cosmic-light,#8EAEBD)]/60 hidden sm:block" />
-            {value.cidade && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-[var(--color-brand-primary,#3BAA51)]/10 text-[var(--color-surface-light,#F0F9FF)] border-[var(--color-brand-primary,#3BAA51)]/30">
-                {value.cidade}
-              </span>
-            )}
-            {value.uf && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-amber-400/10 text-amber-400 border-amber-400/30">
-                {value.uf}
-              </span>
-            )}
-          </div>
-        )}
+        {headerActions && <div className="flex items-center gap-1.5">{headerActions}</div>}
       </div>
 
       {/* Linha 1: CEP, Número, Complemento */}
@@ -288,11 +294,14 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
         </div>
 
         <div className="sm:col-span-5">
-          <label className={labelClass}>
-            Complemento {showSemNumeroHint && isSemNumero ? '/ Referência' : ''}
+          <label className={clsx(labelClass, 'flex items-center gap-1.5')}>
+            <span>Complemento</span>
             {showSemNumeroHint && isSemNumero && (
-              <span className="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-400/15 text-amber-400 border border-amber-400/30 normal-case tracking-normal">
-                Identificador
+              <span
+                title="Residência sem número (S/N): o complemento ou ponto de referência ajuda a diferenciar moradias distintas na mesma rua."
+                className="inline-flex items-center text-amber-400 hover:text-amber-300 cursor-help"
+              >
+                <Info size={13} />
               </span>
             )}
           </label>
@@ -317,19 +326,6 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
           {renderDiff('complemento', value.complemento)}
         </div>
       </div>
-
-      {/* Dica de residência sem número */}
-      {showSemNumeroHint && isSemNumero && (
-        <div className="flex items-start gap-2.5 p-3 bg-[var(--color-brand-primary,#3BAA51)]/10 border border-[var(--color-brand-primary,#3BAA51)]/20 rounded-xl">
-          <Info size={16} className="text-[var(--color-brand-primary,#3BAA51)] shrink-0 mt-0.5" />
-          <p className="text-xs text-[var(--color-cosmic-light,#8EAEBD)] leading-relaxed">
-            <strong className="text-[var(--color-surface-light,#F0F9FF)]">
-              Residência sem número (S/N):
-            </strong>{' '}
-            o complemento ou ponto de referência ajuda a diferenciar moradias distintas na mesma rua.
-          </p>
-        </div>
-      )}
 
       {/* Alerta de CEP Genérico */}
       {cepGenerico && (
@@ -385,7 +381,7 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
           </div>
 
           {mostrarDropdown && sugestoes.length > 0 && (
-            <div className="absolute z-50 mt-1 w-full bg-[var(--color-surface-dark,#094559)] border border-[var(--color-brand-primary,#3BAA51)]/30 rounded-xl shadow-2xl overflow-hidden max-h-60 overflow-y-auto">
+            <div className="absolute z-50 bottom-full mb-1 w-full bg-[var(--color-surface-dark,#094559)] border border-[var(--color-brand-primary,#3BAA51)]/30 rounded-xl shadow-2xl overflow-hidden max-h-60 overflow-y-auto">
               <div className="px-3 py-1.5 text-[10px] font-bold text-[var(--color-brand-primary,#3BAA51)] uppercase tracking-widest border-b border-[var(--color-cosmic-light,#3BBDD9)]/10 bg-[var(--color-brand-primary,#3BAA51)]/5">
                 Endereços Encontrados
               </div>

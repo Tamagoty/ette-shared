@@ -50,6 +50,7 @@ export declare const pontoService: {
         foto_url?: string | null;
     }): Promise<PontoRegistro>;
     excluirRegistro(supabase: PontoSupabaseClient, id: string): Promise<void>;
+    excluirRegistrosDia(supabase: PontoSupabaseClient, pessoaId: string, dataReferencia: string): Promise<void>;
     listarOcorrenciasCompetencia(supabase: PontoSupabaseClient, pessoaId: string, competencia: string): Promise<PontoOcorrencia[]>;
     salvarOcorrencia(supabase: PontoSupabaseClient, params: {
         pessoa_id?: string | null;

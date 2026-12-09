@@ -233,6 +233,19 @@ export const pontoService = {
     if (error) throw error;
   },
 
+  async excluirRegistrosDia(
+    supabase: PontoSupabaseClient,
+    pessoaId: string,
+    dataReferencia: string
+  ): Promise<void> {
+    const { error } = await supabase
+      .from('ponto_registros')
+      .delete()
+      .eq('pessoa_id', pessoaId)
+      .eq('data_referencia', dataReferencia);
+    if (error) throw error;
+  },
+
   // ---------------- OCORRÊNCIAS ----------------
   async listarOcorrenciasCompetencia(
     supabase: PontoSupabaseClient,

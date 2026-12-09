@@ -2,17 +2,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Save, UserPlus, UserCog, MapPin, Plus, Trash2, Star } from 'lucide-react';
+import {
+  X,
+  Save,
+  UserPlus,
+  UserCog,
+  MapPin,
+  Plus,
+  Trash2,
+  Star,
+  User,
+  Building2,
+  Loader2,
+} from 'lucide-react';
 import { clsx } from 'clsx';
 import toast from 'react-hot-toast';
-import { Button } from '../../ui/Button.js';
 import { comprimirImagem, COMPRESSION_DEFAULTS } from '../../utils/imageUtils.js';
 import { FormEndereco, type EnderecoFormValue } from '../../enderecos/FormEndereco.js';
 import type { EnderecoBase } from '../../adapters/enderecoAdapter.js';
 import { IdentificacaoSection } from '../sections/IdentificacaoSection.js';
 import { ContatosSection } from '../sections/ContatosSection.js';
 import { PixSection } from '../sections/PixSection.js';
-import { ProfissionalSection } from '../sections/ProfissionalSection.js';
+import { ProfissionalSection, type EmpresaPjSugestao } from '../sections/ProfissionalSection.js';
 import { TagsSection } from '../sections/TagsSection.js';
 import { DetalhesObservacoesSection } from '../sections/DetalhesObservacoesSection.js';
 import type {
@@ -30,6 +41,7 @@ export interface PessoaFormDrawerProps {
   tagsDisponiveis?: TagCanonica[];
   onSave: (pessoa: PessoaCanonica) => Promise<void>;
   onBuscarSugestoesEndereco?: (termo: string) => Promise<EnderecoBase[]>;
+  onBuscarEmpresas?: (termo: string) => Promise<EmpresaPjSugestao[]>;
   onUploadAvatar?: (file: File, pessoaId?: string) => Promise<string>;
   onCreateTag?: (nome: string) => Promise<TagCanonica>;
   onImageChange?: (file: File) => void;
@@ -104,6 +116,7 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
   tagsDisponiveis = [],
   onSave,
   onBuscarSugestoesEndereco,
+  onBuscarEmpresas,
   onUploadAvatar,
   onCreateTag,
   onImageChange,
@@ -186,7 +199,7 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
       numero: null,
       complemento: null,
       cidade: null,
-      uf: 'SP',
+      uf: null,
     };
     handlePatch({ enderecos: [...form.enderecos, novo] });
   };
@@ -265,232 +278,297 @@ export const PessoaFormDrawer: React.FC<PessoaFormDrawerProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="relative w-full max-w-2xl bg-surface-dark border-l border-cosmic-light/20 h-full flex flex-col shadow-2xl"
+            className="relative w-[96vw] max-w-none bg-surface-dark border-l border-cosmic-light/20 h-full flex flex-col shadow-2xl"
           >
-            {/* Header */}
-            <div className="p-6 border-b border-cosmic-light/10 bg-cosmic-void flex justify-between items-center shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-brand-primary/15 text-brand-primary border border-brand-primary/30">
-                  {isEdicao ? <UserCog className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
+            {/* Header compacto com PF/PJ, Status, Salvar (disquete) e Cancelar (X vermelho) */}
+            <div className="px-5 py-2.5 border-b border-cosmic-light/10 bg-cosmic-void flex flex-wrap justify-between items-center gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-1.5 rounded-lg bg-brand-primary/15 text-brand-primary border border-brand-primary/30 shrink-0">
+                  {isEdicao ? <UserCog className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
                 </div>
-                <div>
-                  <h2 className="text-lg font-bold text-surface-light">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-surface-light leading-tight truncate">
                     {isEdicao ? 'Editar Cadastro' : 'Novo Cadastro'}
+                    {isEdicao && form.nome ? (
+                      <span className="text-cosmic-light/70 font-normal"> — {form.nome}</span>
+                    ) : null}
                   </h2>
-                  <p className="text-xs text-cosmic-light/70">
-                    {isEdicao ? form.nome || 'Atualize os dados abaixo' : 'Preencha os dados da pessoa'}
-                  </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-cosmic-light hover:text-red-400 p-2 bg-white/5 rounded-full transition-colors"
-              >
-                <X size={20} />
-              </button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {features.suportarPJ !== false && (
+                  <div className="inline-flex bg-surface-dark border border-cosmic-light/20 rounded-lg p-0.5">
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handlePatch({ tipo: 'pf' })}
+                      title="Pessoa Física"
+                      className={clsx(
+                        'px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer',
+                        form.tipo !== 'pj'
+                          ? 'bg-brand-primary text-white shadow-sm'
+                          : 'text-cosmic-light hover:text-surface-light'
+                      )}
+                    >
+                      <User className="w-3 h-3" /> PF
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handlePatch({ tipo: 'pj' })}
+                      title="Pessoa Jurídica"
+                      className={clsx(
+                        'px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer',
+                        form.tipo === 'pj'
+                          ? 'bg-brand-primary text-white shadow-sm'
+                          : 'text-cosmic-light hover:text-surface-light'
+                      )}
+                    >
+                      <Building2 className="w-3 h-3" /> PJ
+                    </button>
+                  </div>
+                )}
+
+                {Boolean(features.suportarStatusBloqueado) && (
+                  <div className="inline-flex bg-surface-dark border border-cosmic-light/20 rounded-lg p-0.5">
+                    {(
+                      [
+                        { value: 'ativo', label: 'Ativo', activeCls: 'bg-emerald-500 text-white' },
+                        { value: 'inativo', label: 'Inativo', activeCls: 'bg-slate-600 text-white' },
+                        { value: 'bloqueado', label: 'Bloqueado', activeCls: 'bg-red-500 text-white' },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.value}
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() =>
+                          handlePatch({ status: st.value, ativo: st.value === 'ativo' })
+                        }
+                        className={clsx(
+                          'px-2 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer',
+                          form.status === st.value
+                            ? st.activeCls
+                            : 'text-cosmic-light hover:text-surface-light'
+                        )}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5 pl-1 border-l border-cosmic-light/15">
+                  <button
+                    type="submit"
+                    form="pessoa-form-drawer-form"
+                    disabled={isSaving}
+                    title={isEdicao ? 'Salvar alterações' : 'Salvar cadastro'}
+                    className="p-2 rounded-lg bg-brand-primary hover:bg-brand-primary/90 text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {isSaving ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Save className="w-4 h-4" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    disabled={isSaving}
+                    title="Cancelar e fechar"
+                    className="p-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/30 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* Body */}
+            {/* Body em 2 colunas */}
             <form
               id="pessoa-form-drawer-form"
               onSubmit={handleSubmit}
-              className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6 bg-surface-dark/50"
+              className="flex-1 overflow-y-auto custom-scrollbar p-5 bg-surface-dark/50"
             >
-              <IdentificacaoSection
-                pessoa={form}
-                onChange={handlePatch}
-                suportarPJ={features.suportarPJ !== false}
-                suportarRG={Boolean(features.suportarRG)}
-                suportarStatusBloqueado={Boolean(features.suportarStatusBloqueado)}
-                onImageChange={avatarEditable ? handleAvatarUpload : undefined}
-                onImageRemove={onImageRemove ?? (() => handlePatch({ avatarUrl: null }))}
-                isCompressingAvatar={isCompressingAvatar || uploadingAvatar}
-                disabled={isSaving}
-              />
-
-              <hr className="border-cosmic-light/10" />
-
-              <ContatosSection
-                contatos={form.contatos}
-                onChange={(contatos) => handlePatch({ contatos })}
-                tiposPermitidos={features.tiposContatoPermitidos}
-                disabled={isSaving}
-              />
-
-              {features.suportarPix && (
-                <>
-                  <hr className="border-cosmic-light/10" />
-                  <PixSection
-                    chaves={form.chavesPix}
-                    onChange={(chavesPix) => handlePatch({ chavesPix })}
-                    modo={features.suportarPix}
-                    sugestoes={pixSugestoes}
-                    disabled={isSaving}
-                  />
-                </>
-              )}
-
-              {features.suportarEnderecos === 'unico' && (
-                <>
-                  <hr className="border-cosmic-light/10" />
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-cosmic-light flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-brand-primary" /> Endereço
-                    </h3>
-                    <FormEndereco
-                      value={enderecoUnicoForm}
-                      onChange={handleEnderecoUnicoChange}
-                      onBuscarSugestoes={onBuscarSugestoesEndereco}
-                      onNotify={(msg, type) =>
-                        type === 'error' ? toast.error(msg) : toast(msg)
-                      }
-                    />
-                  </div>
-                </>
-              )}
-
-              {features.suportarEnderecos === 'multiplos' && (
-                <>
-                  <hr className="border-cosmic-light/10" />
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-cosmic-light flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-brand-primary" /> Endereços ({form.enderecos.length})
-                      </h3>
-                      <button
-                        type="button"
-                        disabled={isSaving}
-                        onClick={handleAdicionarEndereco}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-primary/15 text-brand-primary border border-brand-primary/30 hover:bg-brand-primary hover:text-white transition-all"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> Adicionar Endereço
-                      </button>
-                    </div>
-
-                    {form.enderecos.length === 0 ? (
-                      <p className="text-xs text-cosmic-light/60 italic">
-                        Nenhum endereço cadastrado. Clique em &ldquo;Adicionar Endereço&rdquo; para informar.
-                      </p>
-                    ) : (
-                      <div className="space-y-4">
-                        {form.enderecos.map((end, idx) => (
-                          <div
-                            key={end.id || idx}
-                            className="p-4 rounded-2xl bg-cosmic-void/35 border border-cosmic-light/15 space-y-3"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-cosmic-light/10">
-                              <select
-                                value={end.tipo || 'casa'}
-                                disabled={isSaving}
-                                onChange={(e) => handleAlterarTipoEndereco(idx, e.target.value)}
-                                className="bg-surface-dark border border-cosmic-light/20 rounded-xl px-2.5 py-1 text-xs font-bold text-surface-light focus:outline-none focus:border-brand-primary"
-                              >
-                                {TIPOS_ENDERECO.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  disabled={isSaving}
-                                  onClick={() => handleDefinirEnderecoPrincipal(idx)}
-                                  className={clsx(
-                                    'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all',
-                                    end.principal
-                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                                      : 'bg-white/5 text-cosmic-light hover:text-surface-light'
-                                  )}
-                                >
-                                  <Star className="w-3 h-3" />
-                                  {end.principal ? 'Principal' : 'Tornar Principal'}
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isSaving}
-                                  onClick={() => handleRemoverEndereco(idx)}
-                                  title="Remover endereço"
-                                  className="p-1.5 rounded-lg text-cosmic-light/70 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-
-                            <FormEndereco
-                              value={enderecoBaseParaForm(end)}
-                              onChange={(val) => handleAtualizarEnderecoIdx(idx, val)}
-                              onBuscarSugestoes={onBuscarSugestoesEndereco}
-                              onNotify={(msg, type) =>
-                                type === 'error' ? toast.error(msg) : toast(msg)
-                              }
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {features.suportarProfissional && (
-                <>
-                  <hr className="border-cosmic-light/10" />
-                  <ProfissionalSection
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                {/* Coluna 1: Identificação, Contatos e Endereços */}
+                <div className="space-y-5 min-w-0">
+                  <IdentificacaoSection
                     pessoa={form}
                     onChange={handlePatch}
+                    suportarPJ={features.suportarPJ !== false}
+                    suportarRG={Boolean(features.suportarRG)}
+                    suportarStatusBloqueado={Boolean(features.suportarStatusBloqueado)}
+                    ocultarTogglesHeader
+                    onImageChange={avatarEditable ? handleAvatarUpload : undefined}
+                    onImageRemove={onImageRemove ?? (() => handlePatch({ avatarUrl: null }))}
+                    isCompressingAvatar={isCompressingAvatar || uploadingAvatar}
                     disabled={isSaving}
                   />
-                </>
-              )}
 
-              {features.suportarTags !== false && (tagsDisponiveis.length > 0 || Boolean(onCreateTag)) && (
-                <>
                   <hr className="border-cosmic-light/10" />
-                  <TagsSection
-                    tagsDisponiveis={tagsDisponiveis}
-                    tagsSelecionadas={form.tags}
-                    onChange={(tags) => handlePatch({ tags })}
-                    onCreateTag={onCreateTag}
+
+                  <ContatosSection
+                    contatos={form.contatos}
+                    onChange={(contatos) => handlePatch({ contatos })}
+                    tiposPermitidos={features.tiposContatoPermitidos}
                     disabled={isSaving}
                   />
-                </>
-              )}
 
-              {renderExtraFormSections?.({ pessoa: form, onChange: handlePatch })}
+                  {features.suportarEnderecos === 'unico' && (
+                    <>
+                      <hr className="border-cosmic-light/10" />
+                      <div className="space-y-3">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-cosmic-light flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-brand-primary" /> Endereço
+                        </h3>
+                        <FormEndereco
+                          value={enderecoUnicoForm}
+                          onChange={handleEnderecoUnicoChange}
+                          onBuscarSugestoes={onBuscarSugestoesEndereco}
+                          onNotify={(msg, type) =>
+                            type === 'error' ? toast.error(msg) : toast(msg)
+                          }
+                        />
+                      </div>
+                    </>
+                  )}
 
-              {features.suportarObservacoes !== false && (
-                <DetalhesObservacoesSection
-                  value={form.observacoes || ''}
-                  onChange={(observacoes) => handlePatch({ observacoes })}
-                  disabled={isSaving}
-                />
-              )}
+                  {features.suportarEnderecos === 'multiplos' && (
+                    <>
+                      <hr className="border-cosmic-light/10" />
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-cosmic-light flex items-center gap-2">
+                            <MapPin className="w-4 h-4 text-brand-primary" /> Endereços ({form.enderecos.length})
+                          </h3>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={handleAdicionarEndereco}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-primary/15 text-brand-primary border border-brand-primary/30 hover:bg-brand-primary hover:text-white transition-all cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Adicionar Endereço
+                          </button>
+                        </div>
+
+                        {form.enderecos.length === 0 ? (
+                          <p className="text-xs text-cosmic-light/60 italic">
+                            Nenhum endereço cadastrado. Clique em &ldquo;Adicionar Endereço&rdquo; para informar.
+                          </p>
+                        ) : (
+                          <div className="space-y-4">
+                            {form.enderecos.map((end, idx) => (
+                              <FormEndereco
+                                key={end.id || idx}
+                                value={enderecoBaseParaForm(end)}
+                                onChange={(val) => handleAtualizarEnderecoIdx(idx, val)}
+                                onBuscarSugestoes={onBuscarSugestoesEndereco}
+                                onNotify={(msg, type) =>
+                                  type === 'error' ? toast.error(msg) : toast(msg)
+                                }
+                                headerActions={
+                                  <>
+                                    <select
+                                      value={end.tipo || 'casa'}
+                                      disabled={isSaving}
+                                      onChange={(e) => handleAlterarTipoEndereco(idx, e.target.value)}
+                                      className="bg-surface-dark border border-cosmic-light/20 rounded-lg px-2 py-1 text-[11px] font-bold text-surface-light focus:outline-none focus:border-brand-primary"
+                                    >
+                                      {TIPOS_ENDERECO.map((opt) => (
+                                        <option key={opt.value} value={opt.value}>
+                                          {opt.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() => handleDefinirEnderecoPrincipal(idx)}
+                                      title={end.principal ? 'Endereço principal' : 'Tornar endereço principal'}
+                                      className={clsx(
+                                        'p-1.5 rounded-lg transition-all cursor-pointer border',
+                                        end.principal
+                                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                          : 'bg-white/5 text-cosmic-light/60 border-transparent hover:text-amber-300'
+                                      )}
+                                    >
+                                      <Star className={clsx('w-3.5 h-3.5', end.principal && 'fill-amber-300')} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSaving}
+                                      onClick={() => handleRemoverEndereco(idx)}
+                                      title="Remover endereço"
+                                      className="p-1.5 rounded-lg text-cosmic-light/70 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                }
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Coluna 2: PIX, Profissional, Tags, Extras e Observações */}
+                <div className="space-y-5 min-w-0">
+                  {features.suportarPix && (
+                    <PixSection
+                      chaves={form.chavesPix}
+                      onChange={(chavesPix) => handlePatch({ chavesPix })}
+                      modo={features.suportarPix}
+                      sugestoes={pixSugestoes}
+                      disabled={isSaving}
+                    />
+                  )}
+
+                  {features.suportarProfissional && (
+                    <>
+                      {features.suportarPix && <hr className="border-cosmic-light/10" />}
+                      <ProfissionalSection
+                        pessoa={form}
+                        onChange={handlePatch}
+                        onBuscarEmpresas={onBuscarEmpresas}
+                        disabled={isSaving}
+                      />
+                    </>
+                  )}
+
+                  {features.suportarTags !== false && (tagsDisponiveis.length > 0 || Boolean(onCreateTag)) && (
+                    <>
+                      <hr className="border-cosmic-light/10" />
+                      <TagsSection
+                        tagsDisponiveis={tagsDisponiveis}
+                        tagsSelecionadas={form.tags}
+                        onChange={(tags) => handlePatch({ tags })}
+                        onCreateTag={onCreateTag}
+                        disabled={isSaving}
+                      />
+                    </>
+                  )}
+
+                  {renderExtraFormSections?.({ pessoa: form, onChange: handlePatch })}
+
+                  {features.suportarObservacoes !== false && (
+                    <>
+                      <hr className="border-cosmic-light/10" />
+                      <DetalhesObservacoesSection
+                        value={form.observacoes || ''}
+                        onChange={(observacoes) => handlePatch({ observacoes })}
+                        disabled={isSaving}
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
             </form>
-
-            {/* Footer */}
-            <div className="p-4 border-t border-cosmic-light/10 bg-cosmic-void/90 flex justify-end gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={isSaving}
-                className="px-5 py-2.5 rounded-xl text-sm font-medium text-cosmic-light hover:bg-white/5 transition-colors disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-              <Button
-                type="submit"
-                form="pessoa-form-drawer-form"
-                variant="brand"
-                isLoading={isSaving}
-                icon={<Save className="w-4 h-4" />}
-              >
-                {isEdicao ? 'Salvar Alterações' : 'Cadastrar'}
-              </Button>
-            </div>
           </motion.div>
         </div>
       )}

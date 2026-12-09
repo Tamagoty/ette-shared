@@ -273,7 +273,7 @@ export function calcularDiaPonto(params) {
 }
 /** Consolida o espelho mensal completo de um colaborador */
 export function calcularEspelhoMensal(params) {
-    const { competencia, registros, ocorrencias, jornada, valorDiariaColaborador, hojeISO } = params;
+    const { competencia, registros, ocorrencias, jornada, valorDiariaColaborador, salarioBase: salarioBaseParam, hojeISO, } = params;
     const datas = listarDiasCompetencia(competencia);
     const registrosPorDia = new Map();
     registros.forEach((r) => {
@@ -304,6 +304,7 @@ export function calcularEspelhoMensal(params) {
     let valorTotalDiarias = 0;
     let diasInconsistentes = 0;
     let diasTrabalhados = 0;
+    let diasFalta = 0;
     dias.forEach((d) => {
         if (d.statusDia !== 'futuro') {
             totalPrevistoMin += d.previstoMin;
@@ -320,7 +321,25 @@ export function calcularEspelhoMensal(params) {
             diasInconsistentes++;
         if (d.trabalhadoMin > 0 || d.diariaPeso > 0)
             diasTrabalhados++;
+        if (d.statusDia === 'falta')
+            diasFalta++;
     });
+    const salarioBase = salarioBaseParam != null && salarioBaseParam > 0 ? Number(salarioBaseParam) : 0;
+    const cargaSemanalMin = jornada?.dias_semana && jornada.dias_semana.length > 0
+        ? jornada.dias_semana.reduce((acc, d) => acc + (d.ativo ? d.cargaMinutos : 0), 0)
+        : 0;
+    // Cálculo proporcional do desconto de faltas/atrasos sobre o salário base
+    // Ex: 40h semanais (2400 min/sem) -> divisor mensal padrão de 200h (12000 min)
+    // Ex: 44h semanais (2640 min/sem) -> divisor mensal padrão de 220h (13200 min)
+    let descontoFaltas = 0;
+    let valorRemunerado = valorTotalDiarias;
+    if (salarioBase > 0) {
+        const divisorMensalMin = cargaSemanalMin > 0 ? cargaSemanalMin * 5 : 12000;
+        if (totalAtrasosFaltasMin > 0 && divisorMensalMin > 0) {
+            descontoFaltas = Number(Math.min(salarioBase, (salarioBase / divisorMensalMin) * totalAtrasosFaltasMin).toFixed(2));
+        }
+        valorRemunerado = Number(Math.max(0, salarioBase - descontoFaltas).toFixed(2));
+    }
     return {
         competencia,
         dias,
@@ -335,6 +354,11 @@ export function calcularEspelhoMensal(params) {
         valorTotalDiarias: Number(valorTotalDiarias.toFixed(2)),
         diasInconsistentes,
         diasTrabalhados,
+        diasFalta,
+        salarioBase,
+        cargaSemanalMin,
+        descontoFaltas,
+        valorRemunerado,
     };
 }
 //# sourceMappingURL=pontoEngine.js.map

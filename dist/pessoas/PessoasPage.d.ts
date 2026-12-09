@@ -12,6 +12,13 @@ export interface PessoasPageProps {
     emptyText?: string;
     /** Busca sugestões de logradouros para o FormEndereco interno */
     onBuscarSugestoesEndereco?: (termo: string) => Promise<EnderecoBase[]>;
+    /** Busca empresas (PJ) cadastradas para vínculo profissional */
+    onBuscarEmpresas?: (termo: string) => Promise<Array<{
+        id: string;
+        nome: string;
+        apelido?: string | null;
+        isEmpresaPropria?: boolean;
+    }>>;
     /** Slot para ações extras na barra superior (ex: botão Google Sync, Exportar) */
     renderHeaderActions?: (ctx: {
         recarregar: () => void;
