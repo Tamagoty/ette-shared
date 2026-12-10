@@ -7,4 +7,5 @@ export * from './enderecos/index.js';
 export * from './pessoas/index.js';
 export * from './ponto/index.js';
 export * from './auth/index.js';
+export * from './mensagens/index.js';
 //# sourceMappingURL=index.d.ts.map
