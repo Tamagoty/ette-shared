@@ -26,6 +26,7 @@ export interface MoradorBase {
     ativo?: boolean;
     solicitouRemocao?: boolean;
     telefone?: string | null;
+    instagram?: string | null;
     contatoAlternativo?: MoradorContatoAlternativo | null;
     categoria?: string | null;
     numero?: string | null;

@@ -19,6 +19,8 @@ import {
   Trash2,
   AlertTriangle,
   PhoneOff,
+  MessageCircle,
+  Instagram,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import toast from 'react-hot-toast';
@@ -336,7 +338,7 @@ export const GavetaMoradores: React.FC<GavetaMoradoresProps> = ({
                         className={clsx(
                           'px-3 py-1.5 text-[10px] font-bold rounded-md uppercase transition-all flex items-center gap-1',
                           telefoneFiltro === s
-                            ? 'bg-stellar-yellow text-surface-dark shadow-sm'
+                            ? 'bg-[var(--color-stellar-yellow,#F6C045)] text-[var(--color-surface-dark,#052A36)] shadow-sm'
                             : 'text-cosmic-light hover:text-surface-light'
                         )}
                       >
@@ -394,7 +396,7 @@ export const GavetaMoradores: React.FC<GavetaMoradoresProps> = ({
                       type="button"
                       onClick={handleAbrirNotificacao}
                       disabled={selecionados.length === 0}
-                      className="px-4 py-2 rounded-lg bg-stellar-yellow text-surface-dark font-extrabold text-xs flex items-center gap-2 hover:scale-105 transition-all disabled:opacity-30 disabled:scale-100 shadow-[0_0_15px_rgba(251,191,36,0.3)]"
+                      className="px-4 py-2 rounded-lg bg-[var(--color-stellar-yellow,#F6C045)] text-[var(--color-surface-dark,#052A36)] font-extrabold text-xs flex items-center gap-2 hover:scale-105 transition-all disabled:opacity-30 disabled:scale-100 shadow-[0_0_15px_rgba(251,191,36,0.3)]"
                     >
                       <Megaphone size={14} /> Notificar ({selecionados.length})
                     </button>
@@ -569,48 +571,91 @@ export const GavetaMoradores: React.FC<GavetaMoradoresProps> = ({
                           )}
                         </div>
 
-                        {(onToggleStatus || onExcluirMorador) && (
-                          <div className="flex items-center gap-2 mt-3 sm:mt-0 self-end sm:self-auto opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
-                            {onToggleStatus && (
-                              <button
-                                type="button"
-                                onClick={(e) => handleToggleStatusClick(e, m)}
-                                disabled={isProcessandoStatus}
-                                className={clsx(
-                                  'p-2 rounded-lg transition-colors border border-transparent disabled:opacity-50',
-                                  !isInativo
-                                    ? 'text-cosmic-light hover:text-stellar-yellow hover:bg-stellar-yellow/10 hover:border-stellar-yellow/30'
-                                    : 'text-red-400 hover:text-brand-primary hover:bg-brand-primary/10 hover:border-brand-primary/30'
-                                )}
-                                title={!isInativo ? 'Inativar Morador' : 'Reativar Morador'}
-                              >
-                                {isProcessandoStatus ? (
-                                  <Loader2 size={16} className="animate-spin" />
-                                ) : !isInativo ? (
-                                  <PowerOff size={16} />
-                                ) : (
-                                  <Power size={16} className="animate-pulse" />
-                                )}
-                              </button>
-                            )}
+                        <div className="flex items-center gap-1.5 mt-3 sm:mt-0 self-end sm:self-auto shrink-0">
+                          {m.telefone && (
+                            <a
+                              href={`https://wa.me/55${m.telefone.replace(/\D/g, '')}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="p-2 rounded-lg text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500 hover:text-white border border-emerald-500/30 transition-all"
+                              title="Enviar mensagem no WhatsApp"
+                            >
+                              <MessageCircle size={15} />
+                            </a>
+                          )}
 
-                            {onExcluirMorador && (
-                              <button
-                                type="button"
-                                onClick={(e) => handleExcluirClick(e, m)}
-                                disabled={isExcluindo}
-                                className="p-2 text-cosmic-light hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors border border-transparent hover:border-red-400/30 disabled:opacity-50"
-                                title="Excluir Cadastro Definitivamente"
-                              >
-                                {isExcluindo ? (
-                                  <Loader2 size={16} className="animate-spin text-red-400" />
-                                ) : (
-                                  <Trash2 size={16} />
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        )}
+                          {m.instagram && (
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                const handle = m.instagram!
+                                  .trim()
+                                  .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '')
+                                  .replace(/^@/, '')
+                                  .replace(/\/.*$/, '');
+                                if (!handle) return;
+                                const primeiroNome = (m.nome || '').trim().split(' ')[0];
+                                const saudacao = primeiroNome ? `Olá, ${primeiroNome}! ` : 'Olá! ';
+                                try {
+                                  await navigator.clipboard.writeText(saudacao);
+                                  toast.success('Saudação copiada! Cole no Direct do Instagram.');
+                                } catch {
+                                  toast('Abrindo Direct do Instagram...');
+                                }
+                                window.open(`https://ig.me/m/${handle}`, '_blank', 'noopener,noreferrer');
+                              }}
+                              className="p-2 rounded-lg text-pink-400 bg-pink-500/10 hover:bg-pink-500 hover:text-white border border-pink-500/30 transition-all cursor-pointer"
+                              title={`Abrir Direct no Instagram (${m.instagram})`}
+                            >
+                              <Instagram size={15} />
+                            </button>
+                          )}
+
+                          {(onToggleStatus || onExcluirMorador) && (
+                            <div className="flex items-center gap-1.5 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                              {onToggleStatus && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleToggleStatusClick(e, m)}
+                                  disabled={isProcessandoStatus}
+                                  className={clsx(
+                                    'p-2 rounded-lg transition-colors border border-transparent disabled:opacity-50',
+                                    !isInativo
+                                      ? 'text-cosmic-light hover:text-amber-400 hover:bg-amber-400/10 hover:border-amber-400/30'
+                                      : 'text-red-400 hover:text-brand-primary hover:bg-brand-primary/10 hover:border-brand-primary/30'
+                                  )}
+                                  title={!isInativo ? 'Inativar Morador' : 'Reativar Morador'}
+                                >
+                                  {isProcessandoStatus ? (
+                                    <Loader2 size={16} className="animate-spin" />
+                                  ) : !isInativo ? (
+                                    <PowerOff size={16} />
+                                  ) : (
+                                    <Power size={16} className="animate-pulse" />
+                                  )}
+                                </button>
+                              )}
+
+                              {onExcluirMorador && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleExcluirClick(e, m)}
+                                  disabled={isExcluindo}
+                                  className="p-2 text-cosmic-light hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors border border-transparent hover:border-red-400/30 disabled:opacity-50"
+                                  title="Excluir Cadastro Definitivamente"
+                                >
+                                  {isExcluindo ? (
+                                    <Loader2 size={16} className="animate-spin text-red-400" />
+                                  ) : (
+                                    <Trash2 size={16} />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

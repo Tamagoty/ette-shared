@@ -42,8 +42,16 @@ export interface PessoaCardProps {
   mostrarBadgeTipo?: boolean;
   /** Destaca card esmaecido/vermelho quando não há telefone próprio nem familiar ativo */
   destacarSemContatoAtivo?: boolean;
+  /** Slot para badges antes do nome (ex: patente Admin, Capitão, Tripulante) */
+  renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
   /** Slot para badges extras específicos de cada app */
   renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+  /** Permite customizar a borda/glow do card por patente ou tag */
+  getCardBorderClass?: (pessoa: PessoaCanonica) => string | undefined;
+  /** Permite customizar a variante do Avatar por patente ou tag */
+  getAvatarVariant?: (
+    pessoa: PessoaCanonica
+  ) => 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'bloqueado' | 'default' | undefined;
   /** Slot para botões extras na barra lateral direita (ex: marcar cadastro Ok) */
   renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
   className?: string;
@@ -60,7 +68,10 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
   onToggleSelect,
   mostrarBadgeTipo = true,
   destacarSemContatoAtivo = false,
+  renderBeforeName,
   renderExtraBadges,
+  getCardBorderClass,
+  getAvatarVariant,
   renderExtraActions,
   className,
 }) => {
@@ -132,6 +143,8 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
           ? 'bg-orange-500/10 border-orange-500/60 shadow-[0_0_20px_rgba(249,115,22,0.25)] animate-pulse hover:animate-none'
           : isSemContatoAtivo || isInativo
           ? 'bg-red-500/[0.06] border-red-500/50 hover:bg-red-500/10 hover:border-red-400 hover:shadow-[0_0_20px_rgba(239,68,68,0.22)]'
+          : getCardBorderClass?.(pessoa)
+          ? getCardBorderClass(pessoa)
           : isVip
           ? 'bg-purple-500/[0.07] border-purple-500/70 shadow-[0_0_18px_rgba(168,85,247,0.28)] hover:border-purple-400 hover:shadow-[0_0_24px_rgba(168,85,247,0.45)]'
           : 'bg-surface-dark/75 border-brand-primary/45 shadow-[0_0_12px_rgba(59,170,81,0.12)] hover:border-brand-primary/85 hover:bg-surface-dark hover:shadow-[var(--shadow-neon-brand)]',
@@ -156,6 +169,8 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
             {pessoa.tipo === 'pj' ? 'PJ' : 'PF'}
           </span>
         )}
+
+        {renderBeforeName?.(pessoa)}
 
         <span
           className={clsx(
@@ -201,9 +216,7 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
                 ? 'bloqueado'
                 : isSemContatoAtivo || isInativo
                 ? 'inativo'
-                : isVip
-                ? 'comandante'
-                : 'tripulante'
+                : getAvatarVariant?.(pessoa) ?? (isVip ? 'comandante' : 'tripulante')
             }
           />
           {onToggleSelect && (

@@ -10,7 +10,7 @@ export const Button = forwardRef(({ children, variant = 'primary', size = 'md', 
     const variants = {
         primary: 'bg-[var(--color-brand-primary,#3BAA51)] hover:brightness-110 text-[var(--color-brand-contrast,#ffffff)] shadow-[var(--shadow-neon-brand,0_0_15px_rgba(59,170,81,0.3))]',
         brand: 'bg-[var(--color-brand-primary,#3BAA51)] hover:brightness-110 text-[var(--color-brand-contrast,#ffffff)] shadow-[var(--shadow-neon-brand,0_0_15px_rgba(59,170,81,0.3))]',
-        secondary: 'bg-[var(--color-cosmic-blue,#073B4C)] hover:bg-[var(--color-cosmic-light,#3BBDD9)]/20 border border-[var(--color-brand-primary,#3BAA51)]/30 text-[var(--color-brand-primary,#3BAA51)] shadow-sm',
+        secondary: 'bg-[var(--color-surface-dark,#071A2B)]/90 hover:bg-[var(--color-surface-dark,#071A2B)] border border-[var(--color-brand-primary,#3BAA51)]/40 text-[var(--color-surface-light,#F0F9FF)] shadow-sm',
         outline: 'border border-[var(--color-cosmic-light,#3BBDD9)]/20 text-[var(--color-cosmic-light,#3BBDD9)] hover:text-[var(--color-surface-light,#F0F9FF)] hover:bg-[var(--color-cosmic-light,#3BBDD9)]/10',
         danger: 'bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 shadow-[0_0_15px_rgba(239,68,68,0.2)]',
         ghost: 'text-[var(--color-cosmic-light,#8EAEBD)] hover:text-[var(--color-surface-light,#F0F9FF)] hover:bg-[var(--color-cosmic-light,#3BBDD9)]/10',

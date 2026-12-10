@@ -7,4 +7,5 @@ export * from './patrimonio/index.js';
 export * from './enderecos/index.js';
 export * from './pessoas/index.js';
 export * from './ponto/index.js';
+export * from './auth/index.js';
 //# sourceMappingURL=index.js.map

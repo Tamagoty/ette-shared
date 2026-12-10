@@ -23,6 +23,8 @@ export interface PessoasPageProps {
     renderHeaderActions?: (ctx: {
         recarregar: () => void;
     }) => React.ReactNode;
+    /** Slot para filtros extras na mesma linha das Tags (ex: filtros de patente) */
+    renderExtraFilters?: () => React.ReactNode;
     /** Slot para ações em lote quando cards/linhas estão selecionados via Avatar */
     renderSelectionActions?: (ctx: {
         selectedIds: string[];
@@ -30,8 +32,14 @@ export interface PessoasPageProps {
         clearSelection: () => void;
         recarregar: () => void;
     }) => React.ReactNode;
+    /** Badges antes do nome no PessoaCard (ex: patente) */
+    renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Badges extras no PessoaCard */
     renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+    /** Customização de borda/glow do PessoaCard */
+    getCardBorderClass?: (pessoa: PessoaCanonica) => string | undefined;
+    /** Customização da variante do Avatar no PessoaCard */
+    getAvatarVariant?: (pessoa: PessoaCanonica) => 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'bloqueado' | 'default' | undefined;
     /** Seções extras no PessoaFormDrawer */
     renderExtraFormSections?: (ctx: {
         pessoa: PessoaCanonica;

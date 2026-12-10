@@ -16,8 +16,14 @@ export interface PessoaCardProps {
     mostrarBadgeTipo?: boolean;
     /** Destaca card esmaecido/vermelho quando não há telefone próprio nem familiar ativo */
     destacarSemContatoAtivo?: boolean;
+    /** Slot para badges antes do nome (ex: patente Admin, Capitão, Tripulante) */
+    renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Slot para badges extras específicos de cada app */
     renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+    /** Permite customizar a borda/glow do card por patente ou tag */
+    getCardBorderClass?: (pessoa: PessoaCanonica) => string | undefined;
+    /** Permite customizar a variante do Avatar por patente ou tag */
+    getAvatarVariant?: (pessoa: PessoaCanonica) => 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'bloqueado' | 'default' | undefined;
     /** Slot para botões extras na barra lateral direita (ex: marcar cadastro Ok) */
     renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
     className?: string;

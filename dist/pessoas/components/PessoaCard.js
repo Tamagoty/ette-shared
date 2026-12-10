@@ -5,7 +5,7 @@ import { clsx } from 'clsx';
 import { Avatar } from '../../ui/Avatar.js';
 import { formatPhone } from '../../utils/formatters.js';
 import { mascaraCEPPonto } from '../../adapters/enderecoAdapter.js';
-export const PessoaCard = ({ pessoa, onClickDetalhes, onEditar, onToggleStatus, onToggleTelefone, onExcluir, selected = false, onToggleSelect, mostrarBadgeTipo = true, destacarSemContatoAtivo = false, renderExtraBadges, renderExtraActions, className, }) => {
+export const PessoaCard = ({ pessoa, onClickDetalhes, onEditar, onToggleStatus, onToggleTelefone, onExcluir, selected = false, onToggleSelect, mostrarBadgeTipo = true, destacarSemContatoAtivo = false, renderBeforeName, renderExtraBadges, getCardBorderClass, getAvatarVariant, renderExtraActions, className, }) => {
     const isInativo = !pessoa.ativo || pessoa.status === 'inativo';
     const isRemocao = pessoa.solicitouRemocao || pessoa.status === 'pediu_remocao';
     const isBloqueado = pessoa.status === 'bloqueado';
@@ -48,11 +48,13 @@ export const PessoaCard = ({ pessoa, onClickDetalhes, onEditar, onToggleStatus, 
                     ? 'bg-orange-500/10 border-orange-500/60 shadow-[0_0_20px_rgba(249,115,22,0.25)] animate-pulse hover:animate-none'
                     : isSemContatoAtivo || isInativo
                         ? 'bg-red-500/[0.06] border-red-500/50 hover:bg-red-500/10 hover:border-red-400 hover:shadow-[0_0_20px_rgba(239,68,68,0.22)]'
-                        : isVip
-                            ? 'bg-purple-500/[0.07] border-purple-500/70 shadow-[0_0_18px_rgba(168,85,247,0.28)] hover:border-purple-400 hover:shadow-[0_0_24px_rgba(168,85,247,0.45)]'
-                            : 'bg-surface-dark/75 border-brand-primary/45 shadow-[0_0_12px_rgba(59,170,81,0.12)] hover:border-brand-primary/85 hover:bg-surface-dark hover:shadow-[var(--shadow-neon-brand)]', className), children: [_jsxs("div", { className: "w-full flex flex-wrap items-baseline justify-center text-center gap-x-1.5 gap-y-0.5 leading-snug", children: [isRemocao && (_jsx(ShieldAlert, { className: "w-4 h-4 text-orange-400 shrink-0 self-center animate-bounce" })), mostrarBadgeTipo && (_jsx("span", { className: clsx('inline-flex items-center text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded border shrink-0 align-middle', pessoa.tipo === 'pj'
+                        : getCardBorderClass?.(pessoa)
+                            ? getCardBorderClass(pessoa)
+                            : isVip
+                                ? 'bg-purple-500/[0.07] border-purple-500/70 shadow-[0_0_18px_rgba(168,85,247,0.28)] hover:border-purple-400 hover:shadow-[0_0_24px_rgba(168,85,247,0.45)]'
+                                : 'bg-surface-dark/75 border-brand-primary/45 shadow-[0_0_12px_rgba(59,170,81,0.12)] hover:border-brand-primary/85 hover:bg-surface-dark hover:shadow-[var(--shadow-neon-brand)]', className), children: [_jsxs("div", { className: "w-full flex flex-wrap items-baseline justify-center text-center gap-x-1.5 gap-y-0.5 leading-snug", children: [isRemocao && (_jsx(ShieldAlert, { className: "w-4 h-4 text-orange-400 shrink-0 self-center animate-bounce" })), mostrarBadgeTipo && (_jsx("span", { className: clsx('inline-flex items-center text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded border shrink-0 align-middle', pessoa.tipo === 'pj'
                             ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
-                            : 'bg-brand-primary/15 text-brand-primary border-brand-primary/30'), children: pessoa.tipo === 'pj' ? 'PJ' : 'PF' })), _jsx("span", { className: clsx('font-bold text-sm transition-colors break-words', isRemocao
+                            : 'bg-brand-primary/15 text-brand-primary border-brand-primary/30'), children: pessoa.tipo === 'pj' ? 'PJ' : 'PF' })), renderBeforeName?.(pessoa), _jsx("span", { className: clsx('font-bold text-sm transition-colors break-words', isRemocao
                             ? 'text-orange-300'
                             : isSemContatoAtivo || isInativo
                                 ? 'text-red-300 group-hover:text-red-200'
@@ -65,9 +67,7 @@ export const PessoaCard = ({ pessoa, onClickDetalhes, onEditar, onToggleStatus, 
                                     ? 'bloqueado'
                                     : isSemContatoAtivo || isInativo
                                         ? 'inativo'
-                                        : isVip
-                                            ? 'comandante'
-                                            : 'tripulante' }), onToggleSelect && (_jsx("div", { className: clsx('absolute inset-0 rounded-full flex items-center justify-center transition-all border-2', selected
+                                        : getAvatarVariant?.(pessoa) ?? (isVip ? 'comandante' : 'tripulante') }), onToggleSelect && (_jsx("div", { className: clsx('absolute inset-0 rounded-full flex items-center justify-center transition-all border-2', selected
                                     ? 'bg-brand-primary/85 border-brand-primary text-white opacity-100'
                                     : 'bg-cosmic-void/60 border-brand-primary/50 text-white opacity-0 hover:opacity-100'), children: _jsx(Check, { className: "w-4 h-4 stroke-[3]" }) }))] }), _jsxs("div", { className: "flex-1 min-w-0 space-y-1.5 text-xs text-cosmic-light/80", children: [(isInativo || isRemocao || isBloqueado || temPix || renderExtraBadges) && (_jsxs("div", { className: "flex flex-wrap items-center gap-1", children: [isInativo && !isRemocao && (_jsxs("span", { className: "inline-flex items-center gap-0.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-red-500/15 text-red-400 border border-red-500/30", children: [_jsx(AlertTriangle, { className: "w-2.5 h-2.5" }), " Inativo"] })), isRemocao && (_jsxs("span", { className: "inline-flex items-center gap-0.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40", children: [_jsx(ShieldAlert, { className: "w-2.5 h-2.5" }), " Pediu Remo\u00E7\u00E3o"] })), isBloqueado && (_jsx("span", { className: "inline-flex items-center gap-0.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30", children: "Bloqueado" })), temPix && (_jsxs("span", { className: "inline-flex items-center gap-0.5 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25", children: [_jsx(KeyRound, { className: "w-2.5 h-2.5" }), " PIX"] })), renderExtraBadges?.(pessoa)] })), telefonePrincipal && (_jsxs("div", { className: "flex items-center gap-1.5 min-w-0", children: [_jsx(Phone, { className: clsx('w-3.5 h-3.5 shrink-0', isTelefonePrincipalAtivo ? 'text-brand-primary' : 'text-red-400') }), _jsx("span", { className: clsx('truncate font-mono', !isTelefonePrincipalAtivo && 'line-through text-red-400'), children: formatPhone(telefonePrincipal.valor) }), onToggleTelefone && telefonePrincipal.id && (_jsx("button", { type: "button", onClick: (e) => {
                                             e.stopPropagation();

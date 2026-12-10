@@ -45,6 +45,8 @@ export interface PessoasPageProps {
   onBuscarEmpresas?: (termo: string) => Promise<Array<{ id: string; nome: string; apelido?: string | null; isEmpresaPropria?: boolean }>>;
   /** Slot para ações extras na barra superior (ex: botão Google Sync, Exportar) */
   renderHeaderActions?: (ctx: { recarregar: () => void }) => React.ReactNode;
+  /** Slot para filtros extras na mesma linha das Tags (ex: filtros de patente) */
+  renderExtraFilters?: () => React.ReactNode;
   /** Slot para ações em lote quando cards/linhas estão selecionados via Avatar */
   renderSelectionActions?: (ctx: {
     selectedIds: string[];
@@ -52,8 +54,16 @@ export interface PessoasPageProps {
     clearSelection: () => void;
     recarregar: () => void;
   }) => React.ReactNode;
+  /** Badges antes do nome no PessoaCard (ex: patente) */
+  renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
   /** Badges extras no PessoaCard */
   renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+  /** Customização de borda/glow do PessoaCard */
+  getCardBorderClass?: (pessoa: PessoaCanonica) => string | undefined;
+  /** Customização da variante do Avatar no PessoaCard */
+  getAvatarVariant?: (
+    pessoa: PessoaCanonica
+  ) => 'tripulante' | 'comandante' | 'dependente' | 'inativo' | 'bloqueado' | 'default' | undefined;
   /** Seções extras no PessoaFormDrawer */
   renderExtraFormSections?: (ctx: {
     pessoa: PessoaCanonica;
@@ -89,8 +99,12 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
   onBuscarSugestoesEndereco,
   onBuscarEmpresas,
   renderHeaderActions,
+  renderExtraFilters,
   renderSelectionActions,
+  renderBeforeName,
   renderExtraBadges,
+  getCardBorderClass,
+  getAvatarVariant,
   renderExtraFormSections,
   detalhesExtraTabs = [],
   renderExtraDetalhesSections,
@@ -402,6 +416,53 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
           />
 
           <div className="flex flex-wrap items-center gap-2 justify-end">
+            {/* Filtros de Status (Ativos / Inativos) na mesma linha */}
+            <div className="flex flex-wrap items-center gap-1 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
+              {statusOpcoes.map((opt) => {
+                const ativo = statusFiltros.includes(opt.value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => toggleStatusFiltro(opt.value)}
+                    className={clsx(
+                      'px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer',
+                      ativo
+                        ? opt.activeClass
+                        : 'border-transparent text-cosmic-light/60 hover:text-surface-light'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {features.suportarPJ !== false && (
+              <div className="flex items-center gap-1 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
+                {(['pf', 'pj'] as const).map((t) => {
+                  const ativo = tiposFiltro.includes(t);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => toggleTipoFiltro(t)}
+                      className={clsx(
+                        'px-2.5 py-1 text-[11px] font-bold rounded-lg uppercase border transition-all cursor-pointer',
+                        ativo
+                          ? t === 'pj'
+                            ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/60 shadow-sm'
+                            : 'bg-brand-primary/20 text-brand-primary border-brand-primary/60 shadow-sm'
+                          : 'border-transparent text-cosmic-light/60 hover:text-surface-light'
+                      )}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {renderHeaderActions?.({ recarregar })}
 
             {features.suportarModoTabela && (
@@ -438,70 +499,24 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
             <Button
               variant="brand"
               icon={<UserPlus className="w-4 h-4" />}
+              title={novoLabel || 'Novo cadastro'}
+              className={!novoLabel ? '!px-3' : undefined}
               onClick={() => {
                 setPessoaEditando(null);
                 setFormAberto(true);
               }}
             >
-              {novoLabel}
+              {novoLabel || null}
             </Button>
           </div>
         </div>
 
-        {/* Linha de Filtros Cumulativos (Status + PF/PJ) */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-cosmic-light/10">
-          <div className="flex flex-wrap items-center gap-1.5 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
-            {statusOpcoes.map((opt) => {
-              const ativo = statusFiltros.includes(opt.value);
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => toggleStatusFiltro(opt.value)}
-                  className={clsx(
-                    'px-3 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer',
-                    ativo
-                      ? opt.activeClass
-                      : 'border-transparent text-cosmic-light/60 hover:text-surface-light'
-                  )}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {features.suportarPJ !== false && (
-            <div className="flex items-center gap-1.5 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
-              {(['pf', 'pj'] as const).map((t) => {
-                const ativo = tiposFiltro.includes(t);
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => toggleTipoFiltro(t)}
-                    className={clsx(
-                      'px-3 py-1 text-[11px] font-bold rounded-lg uppercase border transition-all cursor-pointer',
-                      ativo
-                        ? t === 'pj'
-                          ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/60 shadow-sm'
-                          : 'bg-brand-primary/20 text-brand-primary border-brand-primary/60 shadow-sm'
-                        : 'border-transparent text-cosmic-light/60 hover:text-surface-light'
-                    )}
-                  >
-                    {t}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Carrossel Horizontal de Tags (com rolagem discreta e toque no celular) */}
-        {tagsDisponiveis.length > 0 && (
+        {/* Linha de Filtros Extras (ex: Patentes) + Carrossel Horizontal de Tags */}
+        {(tagsDisponiveis.length > 0 || renderExtraFilters) && (
           <div
             className="flex items-center gap-1.5 overflow-x-auto pt-2 pb-1.5 border-t border-cosmic-light/10 scroll-smooth touch-pan-x [scrollbar-width:thin] [scrollbar-color:rgba(59,189,217,0.28)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-cosmic-light/25 [&::-webkit-scrollbar-thumb]:rounded-full"
           >
+            {renderExtraFilters?.()}
             {tagsFiltroIds.length > 0 && (
               <button
                 type="button"
@@ -613,7 +628,10 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
                         selected={Boolean(pessoa.id && selectedIds.has(pessoa.id))}
                         onToggleSelect={suportarSelecao ? handleToggleSelect : undefined}
                         mostrarBadgeTipo={features.suportarPJ !== false}
+                        renderBeforeName={renderBeforeName}
                         renderExtraBadges={renderExtraBadges}
+                        getCardBorderClass={getCardBorderClass}
+                        getAvatarVariant={getAvatarVariant}
                       />
                     </div>
                   );
