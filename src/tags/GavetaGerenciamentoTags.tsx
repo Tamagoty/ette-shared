@@ -1,5 +1,6 @@
 // src/tags/GavetaGerenciamentoTags.tsx
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { X, Plus, Edit2, Trash2, Tag as TagIcon, Check, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -25,6 +26,11 @@ const CORES_PREDEFINIDAS = [
   '#EC4899', // Rosa
   '#06B6D4', // Ciano
   '#84CC16', // Lima
+];
+
+const ICONES_SUGERIDOS = [
+  '⭐', '🌾', '🚜', '🏭', '💼', '👤', '👥', '🤝', '💳', '💰',
+  '📦', '🚚', '🏠', '📍', '📞', '✅', '⚠️', '🔥', '👑', '🏷️',
 ];
 
 export const GavetaGerenciamentoTags: React.FC<GavetaGerenciamentoTagsProps> = ({
@@ -144,11 +150,11 @@ export const GavetaGerenciamentoTags: React.FC<GavetaGerenciamentoTagsProps> = (
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <>
       <div
         onClick={onClose}
-        className="fixed inset-0 z-[190] bg-cosmic-void/80 backdrop-blur-md"
+        className="fixed inset-0 z-[9990] bg-cosmic-void/80 backdrop-blur-md"
       />
 
       <motion.div
@@ -156,7 +162,7 @@ export const GavetaGerenciamentoTags: React.FC<GavetaGerenciamentoTagsProps> = (
         animate={{ x: 0 }}
         exit={{ x: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="fixed inset-y-0 right-0 z-[200] w-full max-w-md bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans"
+        className="fixed inset-y-0 right-0 z-[9995] w-full max-w-xl bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans"
       >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-cosmic-light/10 shrink-0">
@@ -216,6 +222,41 @@ export const GavetaGerenciamentoTags: React.FC<GavetaGerenciamentoTagsProps> = (
                   className="w-full bg-cosmic-void border border-cosmic-light/20 rounded-xl p-3 text-sm text-surface-light focus:outline-none focus:border-brand-primary"
                   required
                 />
+              </div>
+            </div>
+
+            {/* Sugestões de Ícones / Emojis */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-bold text-cosmic-light uppercase tracking-wider">
+                  Sugestões de Ícones
+                </label>
+                {icone && (
+                  <button
+                    type="button"
+                    onClick={() => setIcone('')}
+                    className="text-[10px] font-bold text-cosmic-light/70 hover:text-red-400 transition-colors"
+                  >
+                    Limpar ícone
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {ICONES_SUGERIDOS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => setIcone(emoji)}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-base transition-all border ${
+                      icone === emoji
+                        ? 'bg-brand-primary/20 border-brand-primary scale-110'
+                        : 'bg-cosmic-void/60 border-cosmic-light/10 hover:border-brand-primary/40 hover:bg-cosmic-void'
+                    }`}
+                    title={`Usar ${emoji}`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -334,7 +375,8 @@ export const GavetaGerenciamentoTags: React.FC<GavetaGerenciamentoTagsProps> = (
           </div>
         </div>
       </motion.div>
-    </>
+    </>,
+    document.body
   );
 };
 
