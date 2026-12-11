@@ -1,6 +1,6 @@
 {
   "name": "@ette/shared",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Biblioteca compartilhada de UI e utilitários do ecossistema Ettê",
   "type": "module",
   "main": "./dist/index.js",
@@ -64,6 +64,11 @@
       "types": "./dist/mensagens/index.d.ts",
       "import": "./dist/mensagens/index.js",
       "default": "./dist/mensagens/index.js"
+    },
+    "./tags": {
+      "types": "./dist/tags/index.d.ts",
+      "import": "./dist/tags/index.js",
+      "default": "./dist/tags/index.js"
     }
   },
   "scripts": {

@@ -15,6 +15,7 @@ export interface PessoasTableProps {
   selectedIds?: Set<string>;
   onToggleSelect?: (pessoa: PessoaCanonica) => void;
   mostrarColunaPix?: boolean;
+  renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
 }
 
 export const PessoasTable: React.FC<PessoasTableProps> = ({
@@ -26,6 +27,7 @@ export const PessoasTable: React.FC<PessoasTableProps> = ({
   selectedIds,
   onToggleSelect,
   mostrarColunaPix = false,
+  renderExtraActions,
 }) => {
   return (
     <div className="w-full overflow-x-auto rounded-2xl border border-cosmic-light/15 bg-surface-dark/60">
@@ -156,12 +158,13 @@ export const PessoasTable: React.FC<PessoasTableProps> = ({
                   </span>
                 </td>
 
-                {(onToggleStatus || onEditar || onExcluir) && (
+                {(onToggleStatus || onEditar || onExcluir || renderExtraActions) && (
                   <td
                     className="py-2.5 px-4 text-right whitespace-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="inline-flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      {renderExtraActions?.(p)}
                       {onToggleStatus && (
                         <button
                           type="button"

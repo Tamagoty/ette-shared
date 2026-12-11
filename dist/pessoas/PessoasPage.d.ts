@@ -36,6 +36,8 @@ export interface PessoasPageProps {
     renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Badges extras no PessoaCard */
     renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+    /** Botões extras de ação no PessoaCard (hover) e na última coluna da PessoasTable */
+    renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Customização de borda/glow do PessoaCard */
     getCardBorderClass?: (pessoa: PessoaCanonica) => string | undefined;
     /** Customização da variante do Avatar no PessoaCard */

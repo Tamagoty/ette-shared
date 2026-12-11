@@ -1,7 +1,7 @@
 // src/enderecos/ModalEditarLogradouro.tsx
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Save, MapPin, Loader2 } from 'lucide-react';
+import { X, Save, MapPin, Loader2, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   buscarCepViaCep,
@@ -27,6 +27,10 @@ export const ModalEditarLogradouro: React.FC<ModalEditarLogradouroProps> = ({
   const [cep, setCep] = useState(endereco.cep ? mascaraCEPPonto(endereco.cep) : '');
   const [logradouro, setLogradouro] = useState(endereco.logradouro || '');
   const [bairro, setBairro] = useState(endereco.bairro || '');
+  const [cidade, setCidade] = useState(
+    endereco.cidade && endereco.cidade !== 'Desconhecida' ? endereco.cidade : ''
+  );
+  const [uf, setUf] = useState(endereco.uf || '');
 
   const [isLoadingCep, setIsLoadingCep] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -44,7 +48,9 @@ export const ModalEditarLogradouro: React.FC<ModalEditarLogradouroProps> = ({
           if (res.encontrado && res.endereco) {
             if (res.endereco.logradouro) setLogradouro(res.endereco.logradouro);
             if (res.endereco.bairro) setBairro(res.endereco.bairro);
-            toast.success('Rua e bairro preenchidos via CEP!', { id: 'viacep-edit' });
+            if (res.endereco.cidade) setCidade(res.endereco.cidade);
+            if (res.endereco.uf) setUf(res.endereco.uf);
+            toast.success('Dados preenchidos via CEP!', { id: 'viacep-edit' });
           }
         })
         .finally(() => {
@@ -104,11 +110,6 @@ export const ModalEditarLogradouro: React.FC<ModalEditarLogradouroProps> = ({
               <h2 className="text-xl font-heading font-bold text-surface-light flex items-center gap-2">
                 <MapPin className="text-brand-primary w-6 h-6" /> Editar Logradouro
               </h2>
-              {endereco.cidade && (
-                <p className="text-xs text-cosmic-light/70 mt-1">
-                  A cidade ({endereco.cidade}{endereco.uf ? `/${endereco.uf}` : ''}) não pode ser alterada.
-                </p>
-              )}
             </div>
             <button
               type="button"
@@ -158,6 +159,15 @@ export const ModalEditarLogradouro: React.FC<ModalEditarLogradouroProps> = ({
                 className="w-full px-4 py-3 bg-surface-dark/50 border border-cosmic-light/30 rounded-xl text-surface-light focus:outline-none focus:ring-2 focus:ring-brand-primary transition-all"
               />
             </div>
+
+            {(cidade || uf) && (
+              <div className="flex items-center gap-2 pt-1">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-surface-dark/80 border border-cosmic-light/20 text-cosmic-light select-none">
+                  <Lock className="w-3.5 h-3.5 text-brand-primary shrink-0" />
+                  {cidade}{uf ? ` - ${uf}` : ''}
+                </span>
+              </div>
+            )}
 
             <div className="pt-4 flex justify-end gap-3">
               <button

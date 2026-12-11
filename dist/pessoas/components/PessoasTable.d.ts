@@ -9,6 +9,7 @@ export interface PessoasTableProps {
     selectedIds?: Set<string>;
     onToggleSelect?: (pessoa: PessoaCanonica) => void;
     mostrarColunaPix?: boolean;
+    renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
 }
 export declare const PessoasTable: React.FC<PessoasTableProps>;
 export default PessoasTable;
