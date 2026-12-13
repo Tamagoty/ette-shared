@@ -256,5 +256,89 @@ export const pontoService = {
             throw error;
         return data;
     },
+    // ---------------- ADIANTAMENTOS (VALES & ROLLOVER) ----------------
+    async listarAdiantamentosCompetencia(supabase, pessoaId, competencia) {
+        const { data, error } = await supabase
+            .from('ponto_adiantamentos')
+            .select('*')
+            .eq('pessoa_id', pessoaId)
+            .eq('competencia', competencia)
+            .order('eh_saldo_anterior', { ascending: false })
+            .order('data_adiantamento', { ascending: true })
+            .order('created_at', { ascending: true });
+        if (error)
+            throw error;
+        return (data || []).map((row) => ({
+            ...row,
+            valor: Number(row.valor || 0),
+        }));
+    },
+    async criarAdiantamento(supabase, params) {
+        let userId = null;
+        try {
+            const res = await supabase.auth?.getUser?.();
+            userId = res?.data?.user?.id ?? null;
+        }
+        catch {
+            userId = null;
+        }
+        const { data, error } = await supabase
+            .from('ponto_adiantamentos')
+            .insert({
+            pessoa_id: params.pessoa_id,
+            competencia: params.competencia,
+            data_adiantamento: params.data_adiantamento,
+            valor: Number(params.valor.toFixed(2)),
+            forma_pagamento: params.forma_pagamento || 'pix',
+            observacao: params.observacao ?? null,
+            status: params.status || 'pago',
+            eh_saldo_anterior: Boolean(params.eh_saldo_anterior),
+            origem_fechamento_id: params.origem_fechamento_id ?? null,
+            fatura_id: params.fatura_id ?? null,
+            criado_por: userId,
+        })
+            .select('*')
+            .single();
+        if (error)
+            throw error;
+        return { ...data, valor: Number(data.valor || 0) };
+    },
+    async atualizarStatusAdiantamento(supabase, id, status) {
+        const { error } = await supabase
+            .from('ponto_adiantamentos')
+            .update({ status, updated_at: new Date().toISOString() })
+            .eq('id', id);
+        if (error)
+            throw error;
+    },
+    async marcarAdiantamentosComoDescontados(supabase, ids) {
+        if (ids.length === 0)
+            return;
+        const { error } = await supabase
+            .from('ponto_adiantamentos')
+            .update({ status: 'descontado', updated_at: new Date().toISOString() })
+            .in('id', ids);
+        if (error)
+            throw error;
+    },
+    async reverterAdiantamentosDescontados(supabase, pessoaId, competencia) {
+        const { error } = await supabase
+            .from('ponto_adiantamentos')
+            .update({ status: 'pago', updated_at: new Date().toISOString() })
+            .eq('pessoa_id', pessoaId)
+            .eq('competencia', competencia)
+            .eq('status', 'descontado');
+        if (error)
+            throw error;
+    },
+    async removerRolloverPorFechamento(supabase, fechamentoId) {
+        const { error } = await supabase
+            .from('ponto_adiantamentos')
+            .delete()
+            .eq('origem_fechamento_id', fechamentoId)
+            .eq('eh_saldo_anterior', true);
+        if (error)
+            throw error;
+    },
 };
 //# sourceMappingURL=pontoService.js.map

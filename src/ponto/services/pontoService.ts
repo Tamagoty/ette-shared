@@ -1,11 +1,13 @@
 // src/ponto/services/pontoService.ts
 import type {
+  PontoAdiantamento,
   PontoColaboradorJornada,
   PontoFechamento,
   PontoJornada,
   PontoOcorrencia,
   PontoOrigemRegistro,
   PontoRegistro,
+  PontoStatusAdiantamento,
   PontoTipoBatida,
   PontoTipoDiaria,
   PontoTipoOcorrencia,
@@ -356,5 +358,120 @@ export const pontoService = {
       .single();
     if (error) throw error;
     return data as PontoFechamento;
+  },
+
+  // ---------------- ADIANTAMENTOS (VALES & ROLLOVER) ----------------
+  async listarAdiantamentosCompetencia(
+    supabase: PontoSupabaseClient,
+    pessoaId: string,
+    competencia: string
+  ): Promise<PontoAdiantamento[]> {
+    const { data, error } = await supabase
+      .from('ponto_adiantamentos')
+      .select('*')
+      .eq('pessoa_id', pessoaId)
+      .eq('competencia', competencia)
+      .order('eh_saldo_anterior', { ascending: false })
+      .order('data_adiantamento', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    return (data || []).map((row: any) => ({
+      ...row,
+      valor: Number(row.valor || 0),
+    })) as PontoAdiantamento[];
+  },
+
+  async criarAdiantamento(
+    supabase: PontoSupabaseClient,
+    params: {
+      pessoa_id: string;
+      competencia: string;
+      data_adiantamento: string;
+      valor: number;
+      forma_pagamento?: string;
+      observacao?: string | null;
+      status?: PontoStatusAdiantamento;
+      eh_saldo_anterior?: boolean;
+      origem_fechamento_id?: string | null;
+      fatura_id?: string | null;
+    }
+  ): Promise<PontoAdiantamento> {
+    let userId: string | null = null;
+    try {
+      const res = await supabase.auth?.getUser?.();
+      userId = res?.data?.user?.id ?? null;
+    } catch {
+      userId = null;
+    }
+
+    const { data, error } = await supabase
+      .from('ponto_adiantamentos')
+      .insert({
+        pessoa_id: params.pessoa_id,
+        competencia: params.competencia,
+        data_adiantamento: params.data_adiantamento,
+        valor: Number(params.valor.toFixed(2)),
+        forma_pagamento: params.forma_pagamento || 'pix',
+        observacao: params.observacao ?? null,
+        status: params.status || 'pago',
+        eh_saldo_anterior: Boolean(params.eh_saldo_anterior),
+        origem_fechamento_id: params.origem_fechamento_id ?? null,
+        fatura_id: params.fatura_id ?? null,
+        criado_por: userId,
+      })
+      .select('*')
+      .single();
+    if (error) throw error;
+    return { ...data, valor: Number(data.valor || 0) } as PontoAdiantamento;
+  },
+
+  async atualizarStatusAdiantamento(
+    supabase: PontoSupabaseClient,
+    id: string,
+    status: PontoStatusAdiantamento
+  ): Promise<void> {
+    const { error } = await supabase
+      .from('ponto_adiantamentos')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', id);
+    if (error) throw error;
+  },
+
+  async marcarAdiantamentosComoDescontados(
+    supabase: PontoSupabaseClient,
+    ids: string[]
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    const { error } = await supabase
+      .from('ponto_adiantamentos')
+      .update({ status: 'descontado', updated_at: new Date().toISOString() })
+      .in('id', ids);
+    if (error) throw error;
+  },
+
+  async reverterAdiantamentosDescontados(
+    supabase: PontoSupabaseClient,
+    pessoaId: string,
+    competencia: string
+  ): Promise<void> {
+    const { error } = await supabase
+      .from('ponto_adiantamentos')
+      .update({ status: 'pago', updated_at: new Date().toISOString() })
+      .eq('pessoa_id', pessoaId)
+      .eq('competencia', competencia)
+      .eq('status', 'descontado');
+    if (error) throw error;
+  },
+
+  async removerRolloverPorFechamento(
+    supabase: PontoSupabaseClient,
+    fechamentoId: string
+  ): Promise<void> {
+    const { error } = await supabase
+      .from('ponto_adiantamentos')
+      .delete()
+      .eq('origem_fechamento_id', fechamentoId)
+      .eq('eh_saldo_anterior', true);
+    if (error) throw error;
   },
 };

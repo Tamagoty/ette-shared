@@ -4,6 +4,23 @@ export type PontoModalidade = 'horista_mensalista' | 'diarista';
 export type PontoTipoDiaria = 'diaria' | 'meia_diaria';
 export type PontoTipoOcorrencia = 'atestado' | 'falta_justificada' | 'falta_injustificada' | 'folga' | 'ferias' | 'feriado' | 'abono';
 export type PontoStatusFechamento = 'aberto' | 'fechado' | 'assinado';
+export type PontoStatusAdiantamento = 'pendente' | 'pago' | 'descontado' | 'cancelado';
+export interface PontoAdiantamento {
+    id: string;
+    pessoa_id: string;
+    competencia: string;
+    data_adiantamento: string;
+    valor: number;
+    forma_pagamento: string;
+    observacao?: string | null;
+    status: PontoStatusAdiantamento;
+    eh_saldo_anterior: boolean;
+    origem_fechamento_id?: string | null;
+    fatura_id?: string | null;
+    criado_por?: string | null;
+    created_at?: string;
+    updated_at?: string;
+}
 export interface PontoDiaSemanaConfig {
     /** 0 = Domingo, 1 = Segunda, ..., 6 = Sábado */
     diaSemana: number;
@@ -94,6 +111,11 @@ export interface PontoFechamento {
     saldo_banco_horas_min: number;
     total_diarias: number;
     valor_total_diarias: number;
+    valor_remunerado?: number;
+    valor_adiantamentos?: number;
+    valor_liquido_pagar?: number;
+    valor_excedente_proximo_mes?: number;
+    fatura_salario_id?: string | null;
     status: PontoStatusFechamento;
     fechado_em?: string | null;
     fechado_por?: string | null;

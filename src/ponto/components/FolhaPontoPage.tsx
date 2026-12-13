@@ -16,6 +16,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Wallet,
+  Banknote,
+  Trash2,
+  ArrowRightCircle,
+  Receipt,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Button } from '../../ui/Button.js';
@@ -29,8 +33,10 @@ import { EspelhoPontoMensal } from './EspelhoPontoMensal.js';
 import { AjustePontoModal } from './AjustePontoModal.js';
 import { JustificativaModal } from './JustificativaModal.js';
 import { JornadaConfigDrawer } from './JornadaConfigDrawer.js';
+import { AdiantamentoModal } from './AdiantamentoModal.js';
 import { FolhaPontoPrintModal } from './FolhaPontoPrintModal.js';
 import type {
+  PontoAdiantamento,
   PontoColaboradorJornada,
   PontoColaboradorResumo,
   PontoDiaCalculado,
@@ -50,6 +56,25 @@ export interface FolhaPontoPageProps {
   empresaNome?: string;
   features?: PontoFeatureFlags;
   hideHeader?: boolean;
+  /** Callback obrigatório no app host para lançar o adiantamento no módulo de Despesas */
+  onLancarDespesaAdiantamento?: (params: {
+    colaborador: PontoColaboradorResumo;
+    competencia: string;
+    valor: number;
+    data: string;
+    formaPagamento: string;
+    observacao?: string;
+  }) => Promise<{ faturaId: string }>;
+  /** Callback para cancelar uma despesa vinculada (adiantamento cancelado ou folha reaberta) */
+  onCancelarDespesa?: (faturaId: string, motivo?: string) => Promise<void>;
+  /** Callback para lançar o saldo líquido do salário no fechamento mensal em Despesas */
+  onLancarDespesaSalario?: (params: {
+    colaborador: PontoColaboradorResumo;
+    competencia: string;
+    valorLiquido: number;
+    valorBruto: number;
+    valorAdiantamentos: number;
+  }) => Promise<{ faturaId: string }>;
 }
 
 function competenciaAtualISO(): string {
@@ -74,6 +99,9 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
   empresaNome = 'Empresa',
   features = {},
   hideHeader = false,
+  onLancarDespesaAdiantamento,
+  onCancelarDespesa,
+  onLancarDespesaSalario,
 }) => {
   const suportarDiaristas = features.suportarDiaristas !== false;
   const [competencia, setCompetencia] = useState(competenciaAtualISO);
@@ -82,6 +110,7 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
   const [vinculoJornada, setVinculoJornada] = useState<PontoColaboradorJornada | null>(null);
   const [registros, setRegistros] = useState<PontoRegistro[]>([]);
   const [ocorrencias, setOcorrencias] = useState<PontoOcorrencia[]>([]);
+  const [adiantamentos, setAdiantamentos] = useState<PontoAdiantamento[]>([]);
   const [fechamento, setFechamento] = useState<PontoFechamento | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -89,8 +118,10 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
   const [dataEditando, setDataEditando] = useState<string | null>(null);
   const [dataJustificativa, setDataJustificativa] = useState<string | null>(null);
   const [jornadaDrawerAberto, setJornadaDrawerAberto] = useState(false);
+  const [adiantamentoModalAberto, setAdiantamentoModalAberto] = useState(false);
   const [printModalAberto, setPrintModalAberto] = useState(false);
   const [salvandoFechamento, setSalvandoFechamento] = useState(false);
+  const [cancelandoAdiantamentoId, setCancelandoAdiantamentoId] = useState<string | null>(null);
   const [diasProcessando, setDiasProcessando] = useState<Set<string>>(() => new Set());
   const diasProcessandoRef = useRef<Set<string>>(new Set());
 
@@ -135,16 +166,20 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
     if (!colaboradorId) return;
     setLoading(true);
     try {
-      const [vinc, regs, ocs, fech] = await Promise.all([
+      const [vinc, regs, ocs, fech, adts] = await Promise.all([
         pontoService.obterJornadaColaborador(supabase, colaboradorId),
         pontoService.listarRegistrosCompetencia(supabase, colaboradorId, competencia),
         pontoService.listarOcorrenciasCompetencia(supabase, colaboradorId, competencia),
         pontoService.obterFechamento(supabase, colaboradorId, competencia),
+        pontoService
+          .listarAdiantamentosCompetencia(supabase, colaboradorId, competencia)
+          .catch(() => [] as PontoAdiantamento[]),
       ]);
       setVinculoJornada(vinc);
       setRegistros(regs);
       setOcorrencias(ocs);
       setFechamento(fech);
+      setAdiantamentos(adts);
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao carregar espelho de ponto.');
     } finally {
@@ -175,6 +210,93 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
   );
 
   const isFechado = fechamento?.status === 'fechado' || fechamento?.status === 'assinado';
+
+  // Cálculos financeiros consolidados (Salário / Diárias - Adiantamentos + Rollover)
+  const remuneracaoBrutaMes = useMemo(() => {
+    if (resumo.salarioBase > 0) return resumo.valorRemunerado;
+    return resumo.valorTotalDiarias;
+  }, [resumo.salarioBase, resumo.valorRemunerado, resumo.valorTotalDiarias]);
+
+  const adiantamentosAtivos = useMemo(
+    () => adiantamentos.filter((a) => a.status !== 'cancelado'),
+    [adiantamentos]
+  );
+
+  const totalAdiantamentosMes = useMemo(
+    () => Number(adiantamentosAtivos.reduce((acc, a) => acc + Number(a.valor || 0), 0).toFixed(2)),
+    [adiantamentosAtivos]
+  );
+
+  const saldoLiquidoPagar = useMemo(
+    () => Math.max(0, Number((remuneracaoBrutaMes - totalAdiantamentosMes).toFixed(2))),
+    [remuneracaoBrutaMes, totalAdiantamentosMes]
+  );
+
+  const excedenteProximoMes = useMemo(
+    () => Math.max(0, Number((totalAdiantamentosMes - remuneracaoBrutaMes).toFixed(2))),
+    [remuneracaoBrutaMes, totalAdiantamentosMes]
+  );
+
+  const handleConcederAdiantamento = async (params: {
+    valor: number;
+    data_adiantamento: string;
+    forma_pagamento: string;
+    observacao?: string;
+  }) => {
+    if (!colaboradorId || !colaboradorSelecionado) return;
+    let faturaId: string | null = null;
+    if (onLancarDespesaAdiantamento) {
+      const resDespesa = await onLancarDespesaAdiantamento({
+        colaborador: colaboradorSelecionado,
+        competencia,
+        valor: params.valor,
+        data: params.data_adiantamento,
+        formaPagamento: params.forma_pagamento,
+        observacao: params.observacao,
+      });
+      faturaId = resDespesa?.faturaId || null;
+    }
+
+    const novo = await pontoService.criarAdiantamento(supabase, {
+      pessoa_id: colaboradorId,
+      competencia,
+      data_adiantamento: params.data_adiantamento,
+      valor: params.valor,
+      forma_pagamento: params.forma_pagamento,
+      observacao: params.observacao ?? null,
+      status: 'pago',
+      eh_saldo_anterior: false,
+      fatura_id: faturaId,
+    });
+    setAdiantamentos((prev) => [...prev, novo]);
+    toast.success(
+      faturaId
+        ? 'Adiantamento registrado e lançado em Despesas!'
+        : 'Adiantamento registrado na folha!'
+    );
+  };
+
+  const handleCancelarAdiantamento = async (adt: PontoAdiantamento) => {
+    if (isFechado || adt.eh_saldo_anterior) return;
+    setCancelandoAdiantamentoId(adt.id);
+    try {
+      if (adt.fatura_id && onCancelarDespesa) {
+        await onCancelarDespesa(
+          adt.fatura_id,
+          `Adiantamento cancelado na folha de ponto (${competencia}).`
+        );
+      }
+      await pontoService.atualizarStatusAdiantamento(supabase, adt.id, 'cancelado');
+      setAdiantamentos((prev) =>
+        prev.map((item) => (item.id === adt.id ? { ...item, status: 'cancelado' } : item))
+      );
+      toast.success('Adiantamento e despesa vinculada cancelados.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao cancelar adiantamento.');
+    } finally {
+      setCancelandoAdiantamentoId(null);
+    }
+  };
 
   const handleAdicionarBatida = async (params: {
     data_referencia: string;
@@ -302,26 +424,125 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
   };
 
   const handleToggleFechamento = async () => {
-    if (!colaboradorId) return;
+    if (!colaboradorId || !colaboradorSelecionado) return;
     setSalvandoFechamento(true);
     try {
       const novoStatus = isFechado ? 'aberto' : 'fechado';
-      const saved = await pontoService.salvarFechamento(supabase, {
-        pessoa_id: colaboradorId,
-        competencia,
-        total_trabalhado_min: resumo.totalTrabalhadoMin,
-        total_previsto_min: resumo.totalPrevistoMin,
-        horas_extras_50_min: resumo.totalExtras50Min,
-        horas_extras_100_min: resumo.totalExtras100Min,
-        adicional_noturno_min: resumo.totalNoturnoMin,
-        atrasos_faltas_min: resumo.totalAtrasosFaltasMin,
-        saldo_banco_horas_min: resumo.saldoFinalMin,
-        total_diarias: resumo.totalDiarias,
-        valor_total_diarias: resumo.valorTotalDiarias,
-        status: novoStatus,
-      });
-      setFechamento(saved);
-      toast.success(novoStatus === 'fechado' ? 'Folha de ponto fechada!' : 'Folha reaberta.');
+
+      if (novoStatus === 'fechado') {
+        let faturaSalarioId: string | null = fechamento?.fatura_salario_id ?? null;
+
+        // 1. Lançar saldo líquido do salário em Despesas (se > 0 e ainda não lançado)
+        if (saldoLiquidoPagar > 0 && !faturaSalarioId && onLancarDespesaSalario) {
+          const resSal = await onLancarDespesaSalario({
+            colaborador: colaboradorSelecionado,
+            competencia,
+            valorLiquido: saldoLiquidoPagar,
+            valorBruto: remuneracaoBrutaMes,
+            valorAdiantamentos: totalAdiantamentosMes,
+          });
+          faturaSalarioId = resSal?.faturaId || null;
+        }
+
+        // 2. Salvar fechamento com snapshot financeiro
+        const saved = await pontoService.salvarFechamento(supabase, {
+          pessoa_id: colaboradorId,
+          competencia,
+          total_trabalhado_min: resumo.totalTrabalhadoMin,
+          total_previsto_min: resumo.totalPrevistoMin,
+          horas_extras_50_min: resumo.totalExtras50Min,
+          horas_extras_100_min: resumo.totalExtras100Min,
+          adicional_noturno_min: resumo.totalNoturnoMin,
+          atrasos_faltas_min: resumo.totalAtrasosFaltasMin,
+          saldo_banco_horas_min: resumo.saldoFinalMin,
+          total_diarias: resumo.totalDiarias,
+          valor_total_diarias: resumo.valorTotalDiarias,
+          valor_remunerado: remuneracaoBrutaMes,
+          valor_adiantamentos: totalAdiantamentosMes,
+          valor_liquido_pagar: saldoLiquidoPagar,
+          valor_excedente_proximo_mes: excedenteProximoMes,
+          fatura_salario_id: faturaSalarioId,
+          status: 'fechado',
+        });
+
+        // 3. Marcar adiantamentos ativos deste mês como descontados
+        if (adiantamentosAtivos.length > 0) {
+          await pontoService.marcarAdiantamentosComoDescontados(
+            supabase,
+            adiantamentosAtivos.map((a) => a.id)
+          );
+          setAdiantamentos((prev) =>
+            prev.map((a) => (a.status !== 'cancelado' ? { ...a, status: 'descontado' } : a))
+          );
+        }
+
+        // 4. Se adiantamentos ultrapassaram o salário, transportar excedente para a próxima competência
+        if (excedenteProximoMes > 0) {
+          const proxComp = deslocarCompetencia(competencia, 1);
+          await pontoService.criarAdiantamento(supabase, {
+            pessoa_id: colaboradorId,
+            competencia: proxComp,
+            data_adiantamento: `${proxComp}-01`,
+            valor: excedenteProximoMes,
+            forma_pagamento: 'compensacao',
+            observacao: `Saldo excedente de adiantamento da competência ${labelCompetencia}`,
+            status: 'pago',
+            eh_saldo_anterior: true,
+            origem_fechamento_id: saved.id,
+            fatura_id: null,
+          });
+        }
+
+        setFechamento(saved);
+        if (excedenteProximoMes > 0) {
+          toast.success(
+            `Folha fechada! Excedente de R$ ${excedenteProximoMes.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} transportado para a próxima folha.`
+          );
+        } else if (faturaSalarioId) {
+          toast.success(
+            `Folha fechada e saldo de R$ ${saldoLiquidoPagar.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} lançado em Despesas!`
+          );
+        } else {
+          toast.success('Folha de ponto fechada!');
+        }
+      } else {
+        // Reabrindo folha: cancelar fatura de saldo salarial (se houver), remover rollover e reverter adiantamentos
+        if (fechamento?.fatura_salario_id && onCancelarDespesa) {
+          await onCancelarDespesa(
+            fechamento.fatura_salario_id,
+            `Folha de ponto reaberta (${competencia}).`
+          );
+        }
+        if (fechamento?.id) {
+          await pontoService.removerRolloverPorFechamento(supabase, fechamento.id);
+        }
+        await pontoService.reverterAdiantamentosDescontados(supabase, colaboradorId, competencia);
+        setAdiantamentos((prev) =>
+          prev.map((a) => (a.status === 'descontado' ? { ...a, status: 'pago' } : a))
+        );
+
+        const saved = await pontoService.salvarFechamento(supabase, {
+          pessoa_id: colaboradorId,
+          competencia,
+          total_trabalhado_min: resumo.totalTrabalhadoMin,
+          total_previsto_min: resumo.totalPrevistoMin,
+          horas_extras_50_min: resumo.totalExtras50Min,
+          horas_extras_100_min: resumo.totalExtras100Min,
+          adicional_noturno_min: resumo.totalNoturnoMin,
+          atrasos_faltas_min: resumo.totalAtrasosFaltasMin,
+          saldo_banco_horas_min: resumo.saldoFinalMin,
+          total_diarias: resumo.totalDiarias,
+          valor_total_diarias: resumo.valorTotalDiarias,
+          valor_remunerado: remuneracaoBrutaMes,
+          valor_adiantamentos: totalAdiantamentosMes,
+          valor_liquido_pagar: saldoLiquidoPagar,
+          valor_excedente_proximo_mes: excedenteProximoMes,
+          fatura_salario_id: null,
+          status: 'aberto',
+        });
+        setFechamento(saved);
+        toast.success('Folha reaberta e lançamentos de fechamento revertidos.');
+      }
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao atualizar fechamento.');
     } finally {
@@ -331,6 +552,9 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
 
   const [anoComp, mesComp] = competencia.split('-').map(Number);
   const labelCompetencia = `${MESES_PT[(mesComp || 1) - 1]} / ${anoComp}`;
+  const proxCompISO = deslocarCompetencia(competencia, 1);
+  const [anoProx, mesProx] = proxCompISO.split('-').map(Number);
+  const labelProximaCompetencia = `${MESES_PT[(mesProx || 1) - 1]} / ${anoProx}`;
 
   return (
     <div className="space-y-5 min-w-0">
@@ -429,6 +653,15 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
             {colaboradorSelecionado && (
               <>
                 <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isFechado}
+                  icon={<Banknote className="w-4 h-4 text-amber-400" />}
+                  onClick={() => setAdiantamentoModalAberto(true)}
+                >
+                  Adiantamento
+                </Button>
+                <Button
                   variant="secondary"
                   size="sm"
                   icon={<Printer className="w-4 h-4" />}
@@ -456,7 +689,7 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
         <div
           className={clsx(
             'grid grid-cols-2 gap-3',
-            resumo.salarioBase > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+            resumo.salarioBase > 0 || totalAdiantamentosMes > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
           )}
         >
           <div className="p-3.5 rounded-2xl bg-surface-dark/60 border border-cosmic-light/15">
@@ -493,22 +726,27 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
               )}
             </p>
           </div>
-          {resumo.salarioBase > 0 && (
+          {(resumo.salarioBase > 0 || totalAdiantamentosMes > 0) && (
             <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/25">
               <span className="text-[10px] uppercase font-bold text-sky-300 flex items-center gap-1">
-                <Wallet className="w-3 h-3" /> Remunerado
+                <Wallet className="w-3 h-3" /> Saldo a Pagar
               </span>
               <p className="text-lg font-mono font-extrabold text-sky-200 mt-0.5">
-                R$ {resumo.valorRemunerado.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                R$ {saldoLiquidoPagar.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
               <p className="text-[10px] text-cosmic-light/70 mt-0.5 truncate">
-                Base: R$ {resumo.salarioBase.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                {resumo.descontoFaltas > 0 && (
-                  <span className="text-rose-400 font-bold ml-1">
-                    (-R$ {resumo.descontoFaltas.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                Líq. Ponto: R$ {remuneracaoBrutaMes.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {totalAdiantamentosMes > 0 && (
+                  <span className="text-amber-300 font-bold ml-1">
+                    (-R$ {totalAdiantamentosMes.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} vale)
                   </span>
                 )}
               </p>
+              {excedenteProximoMes > 0 && (
+                <p className="text-[10px] text-amber-400 font-bold mt-0.5 truncate">
+                  Próx. folha: -R$ {excedenteProximoMes.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              )}
             </div>
           )}
           <div className="p-3.5 rounded-2xl bg-cosmic-void/60 border border-cosmic-light/15">
@@ -528,6 +766,97 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
                 <span className="text-xs font-bold text-sky-300">Em aberto</span>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Card de Adiantamentos da Competência */}
+      {colaboradorSelecionado && adiantamentos.length > 0 && (
+        <div className="bg-surface-dark/50 p-4 rounded-3xl border border-amber-500/20 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Banknote className="w-4 h-4 text-amber-400" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-surface-light">
+                Adiantamentos na Competência ({adiantamentosAtivos.length})
+              </h3>
+            </div>
+            <span className="text-xs font-mono font-extrabold text-amber-300">
+              Total: R$ {totalAdiantamentosMes.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
+
+          <div className="divide-y divide-cosmic-light/10">
+            {adiantamentos.map((adt) => {
+              const isCancelado = adt.status === 'cancelado';
+              return (
+                <div
+                  key={adt.id}
+                  className={clsx(
+                    'py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs',
+                    isCancelado && 'opacity-45 line-through'
+                  )}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="font-mono text-[11px] text-cosmic-light/80">
+                      {adt.data_adiantamento.split('-').reverse().join('/')}
+                    </span>
+                    <span className="font-mono font-bold text-amber-300">
+                      R$ {adt.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                    {adt.eh_saldo_anterior ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                        <ArrowRightCircle className="w-3 h-3" /> Saldo mês anterior
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase bg-cosmic-void/70 text-cosmic-light/80 border border-cosmic-light/15">
+                        {adt.forma_pagamento}
+                      </span>
+                    )}
+                    {adt.fatura_id && !isCancelado && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                        <Receipt className="w-3 h-3" /> Em Despesas
+                      </span>
+                    )}
+                    {adt.observacao && (
+                      <span className="text-[11px] text-cosmic-light/70 truncate max-w-xs">
+                        {adt.observacao}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={clsx(
+                        'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase',
+                        adt.status === 'descontado'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : adt.status === 'cancelado'
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-amber-500/15 text-amber-300'
+                      )}
+                    >
+                      {adt.status}
+                    </span>
+
+                    {!isFechado && !isCancelado && !adt.eh_saldo_anterior && (
+                      <button
+                        type="button"
+                        disabled={cancelandoAdiantamentoId === adt.id}
+                        onClick={() => handleCancelarAdiantamento(adt)}
+                        title="Cancelar adiantamento e estornar despesa"
+                        className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer disabled:opacity-40"
+                      >
+                        {cancelandoAdiantamentoId === adt.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -595,6 +924,19 @@ export const FolhaPontoPage: React.FC<FolhaPontoPageProps> = ({
           await carregarJornadas();
         }}
       />
+
+      {colaboradorSelecionado && (
+        <AdiantamentoModal
+          isOpen={adiantamentoModalAberto}
+          onClose={() => setAdiantamentoModalAberto(false)}
+          colaboradorNome={colaboradorSelecionado.nome}
+          competenciaLabel={labelCompetencia}
+          proximaCompetenciaLabel={labelProximaCompetencia}
+          remuneracaoAtualMes={remuneracaoBrutaMes}
+          adiantamentosJaConcedidos={totalAdiantamentosMes}
+          onConfirmar={handleConcederAdiantamento}
+        />
+      )}
 
       {colaboradorSelecionado && (
         <FolhaPontoPrintModal

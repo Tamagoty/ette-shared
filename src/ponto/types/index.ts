@@ -25,6 +25,25 @@ export type PontoTipoOcorrencia =
 
 export type PontoStatusFechamento = 'aberto' | 'fechado' | 'assinado';
 
+export type PontoStatusAdiantamento = 'pendente' | 'pago' | 'descontado' | 'cancelado';
+
+export interface PontoAdiantamento {
+  id: string;
+  pessoa_id: string;
+  competencia: string; // YYYY-MM
+  data_adiantamento: string; // YYYY-MM-DD
+  valor: number;
+  forma_pagamento: string;
+  observacao?: string | null;
+  status: PontoStatusAdiantamento;
+  eh_saldo_anterior: boolean;
+  origem_fechamento_id?: string | null;
+  fatura_id?: string | null;
+  criado_por?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface PontoDiaSemanaConfig {
   /** 0 = Domingo, 1 = Segunda, ..., 6 = Sábado */
   diaSemana: number;
@@ -121,6 +140,11 @@ export interface PontoFechamento {
   saldo_banco_horas_min: number;
   total_diarias: number;       // Ex: 12.5 (12 diárias + 1 meia-diária)
   valor_total_diarias: number; // Soma em R$ das diárias no mês
+  valor_remunerado?: number;
+  valor_adiantamentos?: number;
+  valor_liquido_pagar?: number;
+  valor_excedente_proximo_mes?: number;
+  fatura_salario_id?: string | null;
   status: PontoStatusFechamento;
   fechado_em?: string | null;
   fechado_por?: string | null;

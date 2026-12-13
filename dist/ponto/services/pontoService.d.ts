@@ -1,4 +1,4 @@
-import type { PontoColaboradorJornada, PontoFechamento, PontoJornada, PontoOcorrencia, PontoOrigemRegistro, PontoRegistro, PontoTipoBatida, PontoTipoDiaria, PontoTipoOcorrencia } from '../types/index.js';
+import type { PontoAdiantamento, PontoColaboradorJornada, PontoFechamento, PontoJornada, PontoOcorrencia, PontoOrigemRegistro, PontoRegistro, PontoStatusAdiantamento, PontoTipoBatida, PontoTipoDiaria, PontoTipoOcorrencia } from '../types/index.js';
 /** Interface mínima compatível com @supabase/supabase-js sem acoplar versão */
 export interface PontoSupabaseClient {
     from: (table: string) => any;
@@ -64,5 +64,22 @@ export declare const pontoService: {
     excluirOcorrencia(supabase: PontoSupabaseClient, id: string): Promise<void>;
     obterFechamento(supabase: PontoSupabaseClient, pessoaId: string, competencia: string): Promise<PontoFechamento | null>;
     salvarFechamento(supabase: PontoSupabaseClient, payload: Omit<PontoFechamento, "id" | "created_at">): Promise<PontoFechamento>;
+    listarAdiantamentosCompetencia(supabase: PontoSupabaseClient, pessoaId: string, competencia: string): Promise<PontoAdiantamento[]>;
+    criarAdiantamento(supabase: PontoSupabaseClient, params: {
+        pessoa_id: string;
+        competencia: string;
+        data_adiantamento: string;
+        valor: number;
+        forma_pagamento?: string;
+        observacao?: string | null;
+        status?: PontoStatusAdiantamento;
+        eh_saldo_anterior?: boolean;
+        origem_fechamento_id?: string | null;
+        fatura_id?: string | null;
+    }): Promise<PontoAdiantamento>;
+    atualizarStatusAdiantamento(supabase: PontoSupabaseClient, id: string, status: PontoStatusAdiantamento): Promise<void>;
+    marcarAdiantamentosComoDescontados(supabase: PontoSupabaseClient, ids: string[]): Promise<void>;
+    reverterAdiantamentosDescontados(supabase: PontoSupabaseClient, pessoaId: string, competencia: string): Promise<void>;
+    removerRolloverPorFechamento(supabase: PontoSupabaseClient, fechamentoId: string): Promise<void>;
 };
 //# sourceMappingURL=pontoService.d.ts.map
