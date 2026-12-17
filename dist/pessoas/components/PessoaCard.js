@@ -11,7 +11,8 @@ export const PessoaCard = ({ pessoa, onClickDetalhes, onEditar, onToggleStatus, 
     const isBloqueado = pessoa.status === 'bloqueado';
     const isVip = pessoa.tags.some((t) => {
         const nomeNorm = (t.nome || '').toLowerCase();
-        return nomeNorm.includes('vip') || nomeNorm.includes('⭐') || nomeNorm.includes('favorito') || (t.emoji || '').includes('⭐');
+        const iconeTag = t.emoji || t.icone || '';
+        return nomeNorm.includes('vip') || nomeNorm.includes('⭐') || nomeNorm.includes('favorito') || iconeTag.includes('⭐');
     });
     const telefones = pessoa.contatos.filter((c) => ['whatsapp', 'celular', 'telefone'].includes(c.tipo));
     const telefonePrincipal = telefones.find((c) => c.principal && c.ativo !== false) ||
@@ -82,7 +83,7 @@ export const PessoaCard = ({ pessoa, onClickDetalhes, onEditar, onToggleStatus, 
                             backgroundColor: `${tag.cor}24`,
                             color: tag.cor,
                         }
-                        : undefined, className: "inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border border-cosmic-light/20 bg-cosmic-void/50 text-cosmic-light", children: [tag.emoji ? (_jsx("span", { children: tag.emoji })) : (_jsx(TagIcon, { className: "w-2.5 h-2.5 shrink-0 opacity-80" })), _jsx("span", { children: tag.nome })] }, tag.id))) }))] }));
+                        : undefined, className: "inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border border-cosmic-light/20 bg-cosmic-void/50 text-cosmic-light", children: [tag.emoji || tag.icone ? (_jsx("span", { children: tag.emoji || tag.icone })) : (_jsx(TagIcon, { className: "w-2.5 h-2.5 shrink-0 opacity-80" })), _jsx("span", { children: tag.nome })] }, tag.id))) }))] }));
 };
 export default PessoaCard;
 //# sourceMappingURL=PessoaCard.js.map

@@ -80,7 +80,8 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
   const isBloqueado = pessoa.status === 'bloqueado';
   const isVip = pessoa.tags.some((t) => {
     const nomeNorm = (t.nome || '').toLowerCase();
-    return nomeNorm.includes('vip') || nomeNorm.includes('⭐') || nomeNorm.includes('favorito') || (t.emoji || '').includes('⭐');
+    const iconeTag = t.emoji || t.icone || '';
+    return nomeNorm.includes('vip') || nomeNorm.includes('⭐') || nomeNorm.includes('favorito') || iconeTag.includes('⭐');
   });
 
   const telefones = pessoa.contatos.filter((c) =>
@@ -416,8 +417,8 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
               }
               className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border border-cosmic-light/20 bg-cosmic-void/50 text-cosmic-light"
             >
-              {tag.emoji ? (
-                <span>{tag.emoji}</span>
+              {tag.emoji || tag.icone ? (
+                <span>{tag.emoji || tag.icone}</span>
               ) : (
                 <TagIcon className="w-2.5 h-2.5 shrink-0 opacity-80" />
               )}

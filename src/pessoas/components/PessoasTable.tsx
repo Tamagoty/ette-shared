@@ -1,6 +1,6 @@
 // src/pessoas/components/PessoasTable.tsx
 import React from 'react';
-import { Edit2, Trash2, Power, PowerOff, Check, KeyRound } from 'lucide-react';
+import { Edit2, Trash2, Power, PowerOff, Check, KeyRound, Tag as TagIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Avatar } from '../../ui/Avatar.js';
 import { formatPhone, mascaraCPFouCNPJ } from '../../utils/formatters.js';
@@ -130,17 +130,34 @@ export const PessoasTable: React.FC<PessoasTableProps> = ({
                 )}
 
                 <td className="py-2.5 px-3">
-                  <div className="flex flex-wrap gap-1 max-w-[200px]">
-                    {p.tags.slice(0, 3).map((t) => (
-                      <span
-                        key={t.id}
-                        className="text-[10px] px-1.5 py-0.5 rounded bg-cosmic-void/60 border border-cosmic-light/15 text-cosmic-light"
-                      >
-                        {t.nome}
-                      </span>
-                    ))}
+                  <div className="flex flex-wrap gap-1 max-w-[220px]">
+                    {p.tags.slice(0, 3).map((t) => {
+                      const iconeTag = t.emoji || t.icone;
+                      return (
+                        <span
+                          key={t.id}
+                          style={
+                            t.cor
+                              ? {
+                                  borderColor: `${t.cor}80`,
+                                  backgroundColor: `${t.cor}24`,
+                                  color: t.cor,
+                                }
+                              : undefined
+                          }
+                          className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-cosmic-light/20 bg-cosmic-void/60 text-cosmic-light"
+                        >
+                          {iconeTag ? (
+                            <span>{iconeTag}</span>
+                          ) : (
+                            <TagIcon className="w-2.5 h-2.5 shrink-0 opacity-80" />
+                          )}
+                          <span>{t.nome}</span>
+                        </span>
+                      );
+                    })}
                     {p.tags.length > 3 && (
-                      <span className="text-[10px] text-cosmic-light/60">+{p.tags.length - 3}</span>
+                      <span className="text-[10px] text-cosmic-light/60 self-center">+{p.tags.length - 3}</span>
                     )}
                   </div>
                 </td>

@@ -24,6 +24,7 @@ export interface TagCanonica {
     nome: string;
     cor?: string | null;
     emoji?: string | null;
+    icone?: string | null;
 }
 export interface RelacionamentoCanonico {
     id?: string;
