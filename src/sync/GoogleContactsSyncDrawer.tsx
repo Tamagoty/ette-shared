@@ -550,7 +550,7 @@ export default function GoogleContactsSyncDrawer({
     }
   }, [carregarConfigsDoBanco]);
 
-  // Bloqueia o scroll da página enquanto o drawer está aberto e limpa estado WhatsApp ao fechar
+  // Bloqueia o scroll da página enquanto o drawer está aberto e limpa estado/cache ao fechar
   useEffect(() => {
     if (isOpen) {
       const originalStyle = window.getComputedStyle(document.body).overflow;
@@ -559,6 +559,9 @@ export default function GoogleContactsSyncDrawer({
     } else {
       wppAbortRef.current?.abort();
       wppAbortRef.current = null;
+      photoHashCacheRef.current.clear();
+      setPhotoHashMap({});
+      setSyncLogs([]);
       setModoApenasWhatsApp(false);
       setWppMatches([]);
       setWppScanState({
@@ -581,7 +584,19 @@ export default function GoogleContactsSyncDrawer({
 
     const check = async () => {
       const status = await obterStatusBridgeWhatsApp(wppBridgeUrl, wppProfile);
-      if (!cancelled) setWppStatus(status);
+      if (cancelled) return;
+      setWppStatus(prev => {
+        const unchanged =
+          prev.online === status.online &&
+          prev.profile === status.profile &&
+          prev.status === status.status &&
+          prev.qrDataUrl === status.qrDataUrl &&
+          prev.lastError === status.lastError &&
+          prev.user?.id === status.user?.id &&
+          prev.user?.name === status.user?.name &&
+          prev.profiles.length === status.profiles.length;
+        return unchanged ? prev : status;
+      });
     };
     check();
 
@@ -964,28 +979,41 @@ export default function GoogleContactsSyncDrawer({
     });
   }, [supabase, tabelaPessoas, normalizarRegistroPessoa]);
 
+  // Busca todos os grupos de contatos do Google com paginação completa (nextPageToken)
+  const listarTodosGruposGoogle = useCallback(async (token: string): Promise<Record<string, string>> => {
+    const groupsMap: Record<string, string> = {};
+    let pageToken: string | null = null;
+    do {
+      const url: string = pageToken
+        ? `https://people.googleapis.com/v1/contactGroups?pageSize=1000&pageToken=${encodeURIComponent(pageToken)}`
+        : 'https://people.googleapis.com/v1/contactGroups?pageSize=1000';
+      const resGroups: Response = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!resGroups.ok) break;
+      const groupsData: any = await resGroups.json();
+      const groupsList = groupsData.contactGroups || [];
+      groupsList.forEach((g: any) => {
+        const name = g.formattedName || g.name;
+        if (name && g.resourceName) {
+          groupsMap[name] = g.resourceName;
+        }
+      });
+      pageToken = groupsData.nextPageToken || null;
+    } while (pageToken);
+    return groupsMap;
+  }, []);
+
   async function carregarDados(token: string) {
     setIsLoadingData(true);
     const toastId = toast.loading('Baixando dados para sincronização...');
     try {
-      // 1. Obter grupos existentes no Google Contacts
-      const resGroups = await fetch("https://people.googleapis.com/v1/contactGroups?pageSize=500", {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      let groupsMap: Record<string, string> = {};
-      if (resGroups.ok) {
-        const groupsData = await resGroups.json();
-        const groupsList = groupsData.contactGroups || [];
-        groupsList.forEach((g: any) => {
-          const name = g.formattedName || g.name;
-          if (name && g.resourceName) {
-            groupsMap[name] = g.resourceName;
-          }
-        });
-      }
+      // 1. Obter todos os grupos existentes no Google Contacts (paginado)
+      const groupsMap = await listarTodosGruposGoogle(token);
 
       // 2. Garantir que o grupo principal exista
-      let groupId = groupsMap[groupName];
+      const groupNameLower = groupName.toLowerCase().trim();
+      let groupId = groupsMap[groupName] || Object.entries(groupsMap).find(([k]) => k.toLowerCase().trim() === groupNameLower)?.[1];
       if (!groupId) {
         const resCreate = await fetch("https://people.googleapis.com/v1/contactGroups", {
           method: "POST",
@@ -1000,7 +1028,13 @@ export default function GoogleContactsSyncDrawer({
         if (resCreate.ok) {
           const dataCreate = await resCreate.json();
           groupId = dataCreate.resourceName;
-          groupsMap[groupName] = groupId;
+          if (groupId) {
+            groupsMap[groupName] = groupId;
+          }
+        } else if (resCreate.status === 409) {
+          const refreshed = await listarTodosGruposGoogle(token);
+          Object.assign(groupsMap, refreshed);
+          groupId = refreshed[groupName] || Object.entries(refreshed).find(([k]) => k.toLowerCase().trim() === groupNameLower)?.[1];
         }
       }
       setAppGroupId(groupId || null);
@@ -1117,61 +1151,8 @@ export default function GoogleContactsSyncDrawer({
     return nome.trim();
   };
 
-  // Helper para obter o nome EXATO do contato no Google para vincular no campo person de relations
-  const obterNomeGoogleParaParente = useCallback((relacionadoId: string, parenteObj?: any): string => {
-    if (!relacionadoId) return parenteObj?.nome?.trim() || '';
-    
-    // 1. Tenta achar no Google por appIdKey
-    let gCont = googleContacts.find(gc => (gc.userDefined || []).some((ud: any) => (ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value === relacionadoId));
-    
-    const parente = parenteObj || pessoasDb.find(x => x.id === relacionadoId);
-
-    // 2. Tenta achar no Google por nome normalizado
-    if (!gCont && parente?.nome) {
-      const pNorm = normalizarNome(parente.nome);
-      gCont = googleContacts.find(gc => gc.norm_name === pNorm);
-    }
-    
-    // 3. Tenta achar no Google por telefone
-    if (!gCont && parente?.contatos) {
-      for (const c of parente.contatos) {
-        if (c.valor) {
-          const normP = normalizarTelefoneParaVV(c.valor);
-          if (normP) {
-            gCont = googleContacts.find(gc => (gc.phones || []).some((ph: string) => normalizarTelefoneParaVV(ph) === normP));
-            if (gCont) break;
-          }
-        }
-      }
-    }
-
-    // Se o parente já está no Google, usa o nome EXATO de exibição que está no Google (com emojis/prefixos)
-    if (gCont?.name) {
-      return gCont.name.trim();
-    }
-
-    // Se o parente for pessoa normal (não base), usa o nome desejado com que ele será criado no Google
-    const parenteEhBase = Boolean(parente?.is_base || parente?.eh_pessoa_base);
-    if (parente && (!parenteEhBase || sincronizarPessoasBase) && parente.sincronizar_google !== false) {
-      return gerarNomeDesejado(parente).trim();
-    }
-
-    // Fallback: nome do cadastro no V&V
-    return parente?.nome?.trim() || '';
-  }, [googleContacts, pessoasDb, gerarNomeDesejado, sincronizarPessoasBase]);
-
-  // Motor de Diff Computado em Tempo Real
-  const diff = useMemo(() => {
-    const toCreateGoogle: any[] = [];
-    const toUpdateGoogle: DivergentContact[] = [];
-    const toImportVV: GoogleContactInfo[] = [];
-    const toDeleteGoogle: GoogleContactInfo[] = [];
-    const toUploadPhoto: { resourceName: string; avatarUrl: string }[] = [];
-
-    if (pessoasDb.length === 0 && googleContacts.length === 0) {
-      return { toCreateGoogle, toUpdateGoogle, toImportVV, toDeleteGoogle, toUploadPhoto, toImportPhotos: [], familyRelations: [] };
-    }
-
+  // Índices em memória O(1) para evitar varreduras O(N²) durante o diff e resolução de parentes
+  const lookupMaps = useMemo(() => {
     const googleMap = new Map<string, GoogleContactInfo>();
     const googleMapByPhone = new Map<string, GoogleContactInfo>();
     const googleMapByVVId = new Map<string, GoogleContactInfo>();
@@ -1195,7 +1176,13 @@ export default function GoogleContactsSyncDrawer({
 
     const dbMap = new Map<string, any>();
     const dbMapByPhone = new Map<string, any>();
+    const pessoasById = new Map<string, any>();
+
     pessoasDb.forEach(p => {
+      if (p.id !== undefined && p.id !== null) {
+        pessoasById.set(p.id, p);
+        pessoasById.set(String(p.id), p);
+      }
       const norm = normalizarNome(p.nome);
       if (norm) {
         dbMap.set(norm, p);
@@ -1211,6 +1198,66 @@ export default function GoogleContactsSyncDrawer({
         if (normPhone) dbMapByPhone.set(normPhone, p);
       }
     });
+
+    return { googleMap, googleMapByPhone, googleMapByVVId, dbMap, dbMapByPhone, pessoasById };
+  }, [googleContacts, pessoasDb, appIdKey]);
+
+  // Helper para obter o nome EXATO do contato no Google para vincular no campo person de relations
+  const obterNomeGoogleParaParente = useCallback((relacionadoId: string, parenteObj?: any): string => {
+    if (!relacionadoId) return parenteObj?.nome?.trim() || '';
+
+    // 1. Tenta achar no Google por appIdKey em O(1)
+    let gCont = lookupMaps.googleMapByVVId.get(relacionadoId);
+
+    const parente = parenteObj || lookupMaps.pessoasById.get(relacionadoId);
+
+    // 2. Tenta achar no Google por nome normalizado em O(1)
+    if (!gCont && parente?.nome) {
+      const pNorm = normalizarNome(parente.nome);
+      gCont = lookupMaps.googleMap.get(pNorm);
+    }
+
+    // 3. Tenta achar no Google por telefone em O(1)
+    if (!gCont && parente?.contatos) {
+      for (const c of parente.contatos) {
+        if (c.valor) {
+          const normP = normalizarTelefoneParaVV(c.valor);
+          if (normP && lookupMaps.googleMapByPhone.has(normP)) {
+            gCont = lookupMaps.googleMapByPhone.get(normP);
+            break;
+          }
+        }
+      }
+    }
+
+    // Se o parente já está no Google, usa o nome EXATO de exibição que está no Google (com emojis/prefixos)
+    if (gCont?.name) {
+      return gCont.name.trim();
+    }
+
+    // Se o parente for pessoa normal (não base), usa o nome desejado com que ele será criado no Google
+    const parenteEhBase = Boolean(parente?.is_base || parente?.eh_pessoa_base);
+    if (parente && (!parenteEhBase || sincronizarPessoasBase) && parente.sincronizar_google !== false) {
+      return gerarNomeDesejado(parente).trim();
+    }
+
+    // Fallback: nome do cadastro no V&V
+    return parente?.nome?.trim() || '';
+  }, [lookupMaps, gerarNomeDesejado, sincronizarPessoasBase]);
+
+  // Motor de Diff Computado em Tempo Real
+  const diff = useMemo(() => {
+    const toCreateGoogle: any[] = [];
+    const toUpdateGoogle: DivergentContact[] = [];
+    const toImportVV: GoogleContactInfo[] = [];
+    const toDeleteGoogle: GoogleContactInfo[] = [];
+    const toUploadPhoto: { resourceName: string; avatarUrl: string }[] = [];
+
+    if (pessoasDb.length === 0 && googleContacts.length === 0) {
+      return { toCreateGoogle, toUpdateGoogle, toImportVV, toDeleteGoogle, toUploadPhoto, toImportPhotos: [], familyRelations: [] };
+    }
+
+    const { googleMap, googleMapByPhone, googleMapByVVId, dbMap, dbMapByPhone, pessoasById } = lookupMaps;
 
     // Conjunto para evitar duplicatas de resourceName no array de updates
     const seenUpdateResourceNames = new Set<string>();
@@ -1300,7 +1347,7 @@ export default function GoogleContactsSyncDrawer({
       (pessoa.relacionamentos || []).forEach((rel: any) => {
         const relId = rel.relacionado_id || rel.related_customer_id;
         const relTipo = rel.tipo || rel.relationship_type;
-        const parente = pessoasDb.find(x => x.id === relId);
+        const parente = pessoasById.get(relId);
         const nomeParente = obterNomeGoogleParaParente(relId, parente || rel.relacionado || rel.related_customer);
         if (nomeParente && !seenParente.has(nomeParente.toLowerCase())) {
           seenParente.add(nomeParente.toLowerCase());
@@ -1828,7 +1875,7 @@ export default function GoogleContactsSyncDrawer({
       let pessoaDb: any = null;
       for (const ud of gContact.userDefined || []) {
         if ((ud.key === appIdKey || ud.key === 'VV_ID' || ud.key === 'PC_ID') && ud.value) {
-          pessoaDb = pessoasDb.find(p => p.id === ud.value);
+          pessoaDb = pessoasById.get(ud.value) || null;
           if (pessoaDb) break;
         }
       }
@@ -1906,7 +1953,7 @@ export default function GoogleContactsSyncDrawer({
       (p.relacionamentos || []).forEach((rel: any) => {
         const relId = rel.relacionado_id || rel.related_customer_id;
         const relTipo = rel.tipo || rel.relationship_type;
-        const parente = pessoasDb.find(x => x.id === relId);
+        const parente = pessoasById.get(relId);
         const parenteNome = obterNomeGoogleParaParente(relId, parente || rel.relacionado || rel.related_customer);
         const chave = `${p.id}-${relId}-${relTipo}`;
         if (!relsProcessados.has(chave) && parenteNome) {
@@ -1953,7 +2000,7 @@ export default function GoogleContactsSyncDrawer({
     });
 
     return { toCreateGoogle, toUpdateGoogle, toImportVV, toDeleteGoogle, toUploadPhoto, toImportPhotos, familyRelations };
-  }, [pessoasDb, googleContacts, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis, sincronizarSemTelefone, sincronizarPessoasBase, obterNomeGrupoTag, incluirIconeNasTagsGoogle]);
+  }, [pessoasDb, googleContacts, lookupMaps, appGroupId, googleGroups, usarIconesStatus, aplicarEmojis, forcarFoto, removerOrfaosGoogle, tagEmojis, sincronizarSemTelefone, sincronizarPessoasBase, obterNomeGrupoTag, incluirIconeNasTagsGoogle]);
 
   const toggleExpandCard = (resourceName: string) => {
     setExpandedCardIds(prev => {
@@ -1982,29 +2029,47 @@ export default function GoogleContactsSyncDrawer({
     });
   }, [diff.toImportVV, apenasRotuladosVV, appGroupId]);
 
-  // Inicializa seleções padrão
+  // Inicializa seleções padrão apenas quando o conjunto de chaves realmente mudar
   useEffect(() => {
-    if (diff.toCreateGoogle.length > 0) {
-      setSelecionadosCreate(new Set(diff.toCreateGoogle.map((_, idx) => idx)));
-    } else {
-      setSelecionadosCreate(new Set());
-    }
+    setSelecionadosCreate(prev => {
+      if (diff.toCreateGoogle.length === 0) return prev.size === 0 ? prev : new Set();
+      if (prev.size === diff.toCreateGoogle.length) {
+        let allMatch = true;
+        for (let i = 0; i < diff.toCreateGoogle.length; i++) {
+          if (!prev.has(i)) { allMatch = false; break; }
+        }
+        if (allMatch) return prev;
+      }
+      return new Set(diff.toCreateGoogle.map((_, idx) => idx));
+    });
   }, [diff.toCreateGoogle]);
 
   useEffect(() => {
-    if (diff.toUpdateGoogle.length > 0) {
-      setSelecionadosUpdate(new Set(diff.toUpdateGoogle.map(c => c.existing.resourceName)));
-    } else {
-      setSelecionadosUpdate(new Set());
-    }
+    setSelecionadosUpdate(prev => {
+      if (diff.toUpdateGoogle.length === 0) return prev.size === 0 ? prev : new Set();
+      if (prev.size === diff.toUpdateGoogle.length) {
+        let allMatch = true;
+        for (const c of diff.toUpdateGoogle) {
+          if (!prev.has(c.existing.resourceName)) { allMatch = false; break; }
+        }
+        if (allMatch) return prev;
+      }
+      return new Set(diff.toUpdateGoogle.map(c => c.existing.resourceName));
+    });
   }, [diff.toUpdateGoogle]);
 
   useEffect(() => {
-    if (contatosImportExibidos.length > 0) {
-      setSelecionadosImport(new Set(contatosImportExibidos.map(c => c.resourceName)));
-    } else {
-      setSelecionadosImport(new Set());
-    }
+    setSelecionadosImport(prev => {
+      if (contatosImportExibidos.length === 0) return prev.size === 0 ? prev : new Set();
+      if (prev.size === contatosImportExibidos.length) {
+        let allMatch = true;
+        for (const c of contatosImportExibidos) {
+          if (!prev.has(c.resourceName)) { allMatch = false; break; }
+        }
+        if (allMatch) return prev;
+      }
+      return new Set(contatosImportExibidos.map(c => c.resourceName));
+    });
   }, [contatosImportExibidos]);
 
   const toggleSelectCreate = (index: number) => {
@@ -3306,9 +3371,22 @@ export default function GoogleContactsSyncDrawer({
     setAbaAtiva('logs');
 
     const logs: string[] = [];
+    let logFlushTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushLogs = () => {
+      if (logFlushTimer) {
+        clearTimeout(logFlushTimer);
+        logFlushTimer = null;
+      }
+      setSyncLogs([...logs]);
+    };
     const addLog = (msg: string) => {
       logs.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
-      setSyncLogs([...logs]);
+      if (!logFlushTimer) {
+        logFlushTimer = setTimeout(() => {
+          logFlushTimer = null;
+          setSyncLogs([...logs]);
+        }, 150);
+      }
     };
 
     // Filtrar baseados nas seleções da interface
@@ -3332,11 +3410,11 @@ export default function GoogleContactsSyncDrawer({
       return acc;
     }, {} as Record<string, string>);
 
-    let etiquetasAlteradas = false;
+    let jaRecarregouGrupos409 = false;
     for (const tag of todasTags) {
       const cleanTagName = obterNomeGrupoTag(tag);
       if (!cleanTagName) continue;
-      const lowerTagName = cleanTagName.toLowerCase();
+      const lowerTagName = cleanTagName.toLowerCase().trim();
       
       let resourceName = tMapKeysLower[lowerTagName];
       
@@ -3359,12 +3437,25 @@ export default function GoogleContactsSyncDrawer({
             resourceName = dataCreate.resourceName;
             tMap[cleanTagName] = resourceName;
             tMapKeysLower[lowerTagName] = resourceName;
-            etiquetasAlteradas = true;
             addLog(`Marcador "${cleanTagName}" criado com sucesso.`);
           } else {
             const errText = await resCreate.text();
             if (resCreate.status === 409) {
-              addLog(`[AVISO] O marcador "${cleanTagName}" já existe no Google, mas não foi retornado na listagem inicial.`);
+              if (!jaRecarregouGrupos409) {
+                jaRecarregouGrupos409 = true;
+                const refreshedGroups = await listarTodosGruposGoogle(accessToken);
+                Object.entries(refreshedGroups).forEach(([k, v]) => {
+                  tMap[k] = v;
+                  tMapKeysLower[k.toLowerCase().trim()] = v;
+                });
+              }
+              const resolved = tMapKeysLower[lowerTagName];
+              if (resolved) {
+                tMap[cleanTagName] = resolved;
+                addLog(`[INFO] Marcador "${cleanTagName}" já existia no Google e foi reaproveitado.`);
+              } else {
+                addLog(`[AVISO] O marcador "${cleanTagName}" já existe no Google (409), mas não foi retornado na listagem.`);
+              }
             } else {
               addLog(`[AVISO] Não foi possível criar marcador "${cleanTagName}": ${resCreate.status} - ${errText}`);
             }
@@ -3375,14 +3466,10 @@ export default function GoogleContactsSyncDrawer({
       } else {
         if (!tMap[cleanTagName]) {
           tMap[cleanTagName] = resourceName;
-          etiquetasAlteradas = true;
         }
       }
       // Pequeno delay de 150ms para evitar estouro de limite de requisições de escrita por segundo
       await new Promise(resolve => setTimeout(resolve, 150));
-    }
-    if (etiquetasAlteradas) {
-      setGoogleGroups(tMap);
     }
 
     // 1. Excluir órfãos
@@ -3471,6 +3558,7 @@ export default function GoogleContactsSyncDrawer({
     }
 
     addLog("Processo de sincronização com o Google finalizado!");
+    flushLogs();
     setIsSyncing(false);
     toast.success('Sincronização com o Google finalizada!');
     carregarDados(accessToken);
@@ -3487,16 +3575,20 @@ export default function GoogleContactsSyncDrawer({
     setSyncingIndividualIdx(idx);
 
     try {
-      // 1. Garantir que as tags existam no Google Groups
+      // 1. Garantir que as tags existam no Google Groups (sem disparar re-render intermediário)
       const tagsDoTripulante = _pessoa?.tags || [];
       const tMap = { ...googleGroups };
-      let etiquetasAlteradas = false;
+      const tMapKeysLower = Object.keys(tMap).reduce((acc, k) => {
+        acc[k.toLowerCase().trim()] = tMap[k];
+        return acc;
+      }, {} as Record<string, string>);
+      let jaRecarregouGrupos409 = false;
 
       for (const t of tagsDoTripulante) {
         const cleanTagName = obterNomeGrupoTag(t);
         if (!cleanTagName) continue;
-        const lower = cleanTagName.toLowerCase();
-        if (!tMap[cleanTagName] && !Object.keys(tMap).some(k => k.toLowerCase().trim() === lower)) {
+        const lower = cleanTagName.toLowerCase().trim();
+        if (!tMapKeysLower[lower]) {
           try {
             const resGrp = await fetch("https://people.googleapis.com/v1/contactGroups", {
               method: "POST",
@@ -3509,15 +3601,24 @@ export default function GoogleContactsSyncDrawer({
             if (resGrp.ok) {
               const dataGrp = await resGrp.json();
               tMap[cleanTagName] = dataGrp.resourceName;
-              etiquetasAlteradas = true;
+              tMapKeysLower[lower] = dataGrp.resourceName;
+            } else if (resGrp.status === 409) {
+              if (!jaRecarregouGrupos409) {
+                jaRecarregouGrupos409 = true;
+                const refreshed = await listarTodosGruposGoogle(accessToken);
+                Object.entries(refreshed).forEach(([k, v]) => {
+                  tMap[k] = v;
+                  tMapKeysLower[k.toLowerCase().trim()] = v;
+                });
+              }
+              if (tMapKeysLower[lower]) {
+                tMap[cleanTagName] = tMapKeysLower[lower];
+              }
             }
           } catch (e) {
             console.error('Erro ao criar grupo individual no VV:', e);
           }
         }
-      }
-      if (etiquetasAlteradas) {
-        setGoogleGroups(tMap);
       }
 
       // 2. Criar contato no Google

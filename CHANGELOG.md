@@ -5,6 +5,23 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.
 
 ---
 
+## [0.13.1] - 2026-12-20
+
+### 🐞 Correções de Re-renderização, Erro 409 e Congelamento (`@ette/shared/sync`)
+
+- **`GoogleContactsSyncDrawer.tsx`**:
+  - **Paginação de grupos do Google (`listarTodosGruposGoogle`)**: a listagem inicial de `contactGroups` agora pagina com `nextPageToken` (`pageSize=1000`), evitando que marcadores existentes fiquem de fora e gerem erro `409 Conflict` ao sincronizar.
+  - **Recuperação automática de erro `409` em marcadores**: tanto em `handleSyncToGoogle` quanto em `handleCriarContatoIndividual`, ao receber `409` ao criar um `contactGroup`, a lista de grupos é recarregada do Google uma única vez para reaproveitar o `resourceName` existente em `tMap`, evitando re-tentativas e divergências eternas.
+  - **Eliminação de re-render em cascata no meio do sync**: removido `setGoogleGroups(tMap)` intermediário dentro de `handleSyncToGoogle` e `handleCriarContatoIndividual` (o `tMap` já é passado diretamente para `construirPayloadContact` e atualizado via `carregarDados` ao final).
+  - **Logs com throttling (150ms)**: `addLog` em `handleSyncToGoogle` agora agrupa atualizações de `setSyncLogs` com `setTimeout` de `150ms` e `flushLogs()` ao final, evitando re-renderizar toda a gaveta a cada linha de log.
+  - **Otimização do `diff` de `O(N²)` para `O(N)`**: criados índices `lookupMaps` em `useMemo` (`googleMap`, `googleMapByPhone`, `googleMapByVVId`, `dbMap`, `dbMapByPhone`, `pessoasById`) e substituídas varreduras `.find()` lineares em `obterNomeGoogleParaParente` e nos loops de `diff`.
+  - **Seleções estáveis**: os 3 `useEffect` de `selecionadosCreate`/`selecionadosUpdate`/`selecionadosImport` agora só atualizam o estado quando o conjunto de chaves realmente muda.
+  - **Polling WhatsApp sem loop de render**: `setWppStatus` preserva a referência anterior quando status/QR/usuário/perfis não mudaram.
+  - **Limpeza de memória ao fechar a gaveta**: ao fechar (`!isOpen`), limpa `photoHashCacheRef`, `photoHashMap` e `syncLogs`.
+- **Documentação**: adicionado guia para IAs em `src/sync/AI_UPDATE_GUIDE.md` (referenciado em `src/sync/README.md`) com checklist para atualizar apps consumidores.
+
+---
+
 ## [0.5.1] - 2026-12-04
 
 ### 🔧 Ajuste Estrutural no `Avatar` e Consolidação de Formatadores / Validadores (`@ette/shared/ui` & `@ette/shared/utils`)
