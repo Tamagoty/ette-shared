@@ -1,7 +1,7 @@
 import React from 'react';
 import type { EnderecoBase } from '../adapters/enderecoAdapter.js';
 import { type PessoaDetalhesTab } from './components/PessoaDetalhesDrawer.js';
-import type { PessoaCanonica, PessoasDataProvider, PessoasFeatureFlags } from './types.js';
+import type { PessoaCanonica, PessoaStatus, PessoasDataProvider, PessoasFeatureFlags } from './types.js';
 export interface PessoasPageProps {
     provider: PessoasDataProvider;
     features?: PessoasFeatureFlags;
@@ -36,6 +36,8 @@ export interface PessoasPageProps {
     renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Badges extras no PessoaCard */
     renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+    /** Conteúdo exibido logo abaixo do Avatar no PessoaCard (ex: badge de perfil) */
+    renderAfterAvatar?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Botões extras de ação no PessoaCard (hover) e na última coluna da PessoasTable */
     renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Customização de borda/glow do PessoaCard */
@@ -64,6 +66,10 @@ export interface PessoasPageProps {
     onLimparAbrirDetalhesId?: () => void;
     /** Chave incremental opcional para forçar recarregamento externo de tags e pessoas */
     refreshKey?: number;
+    /** Contadores opcionais exibidos no canto superior direito de cada botão de status */
+    statusCounts?: Partial<Record<PessoaStatus, number>>;
+    /** Letras iniciais disponíveis para destaque na régua alfabética A–Z */
+    letrasDisponiveis?: string[];
 }
 export declare const PessoasPage: React.FC<PessoasPageProps>;
 export default PessoasPage;

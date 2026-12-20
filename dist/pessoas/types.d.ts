@@ -81,6 +81,7 @@ export interface PessoasFeatureFlags {
     suportarStatusBloqueado?: boolean;
     suportarModoTabela?: boolean;
     suportarGoogleSync?: boolean;
+    suportarIndiceAlfabetico?: boolean;
     tiposContatoPermitidos?: ContatoTipo[];
 }
 export interface ListarPessoasParams {
@@ -90,6 +91,7 @@ export interface ListarPessoasParams {
     status?: PessoaStatus | PessoaStatus[] | 'todos';
     tipo?: PessoaTipo | PessoaTipo[] | 'todos';
     tagIds?: string[];
+    letraInicial?: string | null;
     ordenacao?: 'nome' | 'recente';
 }
 export interface ListarPessoasResult {

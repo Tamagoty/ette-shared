@@ -1,6 +1,6 @@
 // src/pessoas/PessoasPage.tsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Loader2,
   UserPlus,
@@ -8,12 +8,14 @@ import {
   LayoutGrid,
   Table2,
   X,
+  ArrowUp,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import toast from 'react-hot-toast';
 import { SearchInput } from '../ui/SearchInput.js';
 import { Button } from '../ui/Button.js';
 import { ConfirmModal } from '../ui/ConfirmModal.js';
+import { IndiceAlfabetico } from '../ui/IndiceAlfabetico.js';
 import type { EnderecoBase } from '../adapters/enderecoAdapter.js';
 import { PessoaCard } from './components/PessoaCard.js';
 import { PessoasTable } from './components/PessoasTable.js';
@@ -58,6 +60,8 @@ export interface PessoasPageProps {
   renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
   /** Badges extras no PessoaCard */
   renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+  /** Conteúdo exibido logo abaixo do Avatar no PessoaCard (ex: badge de perfil) */
+  renderAfterAvatar?: (pessoa: PessoaCanonica) => React.ReactNode;
   /** Botões extras de ação no PessoaCard (hover) e na última coluna da PessoasTable */
   renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
   /** Customização de borda/glow do PessoaCard */
@@ -88,6 +92,10 @@ export interface PessoasPageProps {
   onLimparAbrirDetalhesId?: () => void;
   /** Chave incremental opcional para forçar recarregamento externo de tags e pessoas */
   refreshKey?: number;
+  /** Contadores opcionais exibidos no canto superior direito de cada botão de status */
+  statusCounts?: Partial<Record<PessoaStatus, number>>;
+  /** Letras iniciais disponíveis para destaque na régua alfabética A–Z */
+  letrasDisponiveis?: string[];
 }
 
 export const PessoasPage: React.FC<PessoasPageProps> = ({
@@ -105,6 +113,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
   renderSelectionActions,
   renderBeforeName,
   renderExtraBadges,
+  renderAfterAvatar,
   renderExtraActions,
   getCardBorderClass,
   getAvatarVariant,
@@ -115,6 +124,8 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
   abrirDetalhesId,
   onLimparAbrirDetalhesId,
   refreshKey = 0,
+  statusCounts,
+  letrasDisponiveis,
 }) => {
   const [pessoas, setPessoas] = useState<PessoaCanonica[]>([]);
   const [tagsDisponiveis, setTagsDisponiveis] = useState<TagCanonica[]>([]);
@@ -132,7 +143,42 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
   const [statusFiltros, setStatusFiltros] = useState<PessoaStatus[]>(() => [...statusDisponiveis]);
   const [tiposFiltro, setTiposFiltro] = useState<PessoaTipo[]>(['pf', 'pj']);
   const [tagsFiltroIds, setTagsFiltroIds] = useState<string[]>([]);
+  const [letraInicial, setLetraInicial] = useState<string | null>(null);
+  const [mostrarTopo, setMostrarTopo] = useState(false);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+
+  // Monitora scroll do container principal (#conteudo-principal) ou window para exibir botão "voltar ao topo"
+  useEffect(() => {
+    const mainEl = document.getElementById('conteudo-principal');
+    const getScrollTop = () => (mainEl ? mainEl.scrollTop : window.scrollY);
+    const onScroll = () => setMostrarTopo(getScrollTop() > 300);
+
+    onScroll();
+    if (mainEl) {
+      mainEl.addEventListener('scroll', onScroll, { passive: true });
+      return () => mainEl.removeEventListener('scroll', onScroll);
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const handleVoltarAoTopo = useCallback(() => {
+    const mainEl = document.getElementById('conteudo-principal');
+    if (mainEl) {
+      mainEl.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const handleSelecionarLetra = useCallback(
+    (letra: string | null) => {
+      setLetraInicial(letra);
+      setPage(0);
+      handleVoltarAoTopo();
+    },
+    [handleVoltarAoTopo]
+  );
 
   const toggleStatusFiltro = (s: PessoaStatus) => {
     setStatusFiltros((prev) => {
@@ -202,6 +248,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
           status: statusFiltros,
           tipo: tipoParam,
           tagIds: tagsFiltroIds.length > 0 ? tagsFiltroIds : undefined,
+          letraInicial,
         });
 
         if (limparLista) {
@@ -220,7 +267,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
         setIsLoadingMore(false);
       }
     },
-    [provider, searchTerm, itensPorPagina, statusFiltros.join(','), tiposFiltro.join(','), tagsFiltroIds.join(',')]
+    [provider, searchTerm, itensPorPagina, statusFiltros.join(','), tiposFiltro.join(','), tagsFiltroIds.join(','), letraInicial]
   );
 
   const recarregar = useCallback(() => {
@@ -368,18 +415,21 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
     value: PessoaStatus;
     label: string;
     activeClass: string;
+    badgeActiveClass: string;
   }> = [
     {
       value: 'ativo',
       label: 'Ativos',
       activeClass:
         'bg-emerald-500/20 text-emerald-300 border-emerald-500/60 shadow-[0_0_10px_rgba(16,185,129,0.25)]',
+      badgeActiveClass: 'bg-cosmic-void border-emerald-500/60 text-emerald-300',
     },
     {
       value: 'inativo',
       label: 'Inativos',
       activeClass:
         'bg-red-500/20 text-red-300 border-red-500/60 shadow-[0_0_10px_rgba(239,68,68,0.25)]',
+      badgeActiveClass: 'bg-cosmic-void border-red-500/60 text-red-300',
     },
     ...(features.suportarStatusBloqueado
       ? [
@@ -388,6 +438,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
             label: 'Bloqueados',
             activeClass:
               'bg-orange-500/20 text-orange-300 border-orange-500/70 animate-pulse shadow-[0_0_12px_rgba(249,115,22,0.35)]',
+            badgeActiveClass: 'bg-cosmic-void border-orange-500/70 text-orange-300',
           },
         ]
       : []),
@@ -398,6 +449,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
             label: 'Remoção',
             activeClass:
               'bg-amber-500/20 text-amber-300 border-amber-500/60 shadow-[0_0_10px_rgba(245,158,11,0.25)]',
+            badgeActiveClass: 'bg-cosmic-void border-amber-500/60 text-amber-300',
           },
         ]
       : []),
@@ -406,7 +458,12 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
   const selectedPessoas = pessoas.filter((p) => p.id && selectedIds.has(p.id));
 
   return (
-    <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 min-w-0">
+    <div
+      className={clsx(
+        'space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500 min-w-0',
+        features.suportarIndiceAlfabetico && 'pr-9 sm:pr-12'
+      )}
+    >
       {/* Toolbar Principal */}
       <div className="bg-surface-dark/50 p-4 rounded-3xl border border-cosmic-light/10 shadow-sm space-y-3">
         <div className="flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center">
@@ -420,22 +477,40 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
 
           <div className="flex flex-wrap items-center gap-2 justify-end">
             {/* Filtros de Status (Ativos / Inativos) na mesma linha */}
-            <div className="flex flex-wrap items-center gap-1 bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl p-1">
+            <div
+              className={clsx(
+                'flex flex-wrap items-center bg-cosmic-void/70 border border-cosmic-light/15 rounded-xl',
+                statusCounts ? 'gap-2.5 p-1.5 pt-2 pr-2.5' : 'gap-1 p-1'
+              )}
+            >
               {statusOpcoes.map((opt) => {
                 const ativo = statusFiltros.includes(opt.value);
+                const count = statusCounts?.[opt.value];
                 return (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => toggleStatusFiltro(opt.value)}
                     className={clsx(
-                      'px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer',
+                      'relative px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer',
                       ativo
                         ? opt.activeClass
                         : 'border-transparent text-cosmic-light/60 hover:text-surface-light'
                     )}
                   >
                     {opt.label}
+                    {typeof count === 'number' && (
+                      <span
+                        className={clsx(
+                          'absolute -top-2 -right-2 min-w-[18px] h-[16px] px-1 rounded-full flex items-center justify-center text-[9px] font-bold font-mono border leading-none shadow-sm',
+                          ativo
+                            ? opt.badgeActiveClass
+                            : 'bg-surface-dark border-cosmic-light/20 text-cosmic-light/70'
+                        )}
+                      >
+                        {count}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -515,11 +590,22 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
         </div>
 
         {/* Linha de Filtros Extras (ex: Patentes) + Carrossel Horizontal de Tags */}
-        {(tagsDisponiveis.length > 0 || renderExtraFilters) && (
+        {(tagsDisponiveis.length > 0 || renderExtraFilters || letraInicial) && (
           <div
             className="flex items-center gap-1.5 overflow-x-auto pt-2 pb-1.5 border-t border-cosmic-light/10 scroll-smooth touch-pan-x [scrollbar-width:thin] [scrollbar-color:rgba(59,189,217,0.28)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-cosmic-light/25 [&::-webkit-scrollbar-thumb]:rounded-full"
           >
             {renderExtraFilters?.()}
+            {letraInicial && (
+              <button
+                type="button"
+                onClick={() => handleSelecionarLetra(null)}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold border border-brand-primary/50 bg-brand-primary/20 text-brand-primary hover:bg-brand-primary/30 transition-all cursor-pointer whitespace-nowrap"
+                title="Limpar filtro de letra inicial"
+              >
+                <span>Letra: {letraInicial}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
             {tagsFiltroIds.length > 0 && (
               <button
                 type="button"
@@ -531,6 +617,16 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
             )}
             {tagsDisponiveis.map((tag) => {
               const ativa = tagsFiltroIds.includes(tag.id);
+              const corHex = (tag.cor || '').trim().replace('#', '');
+              let isDark = false;
+              if (/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(corHex)) {
+                const fh = corHex.length === 3 ? corHex.split('').map((c) => c + c).join('') : corHex;
+                const lum =
+                  0.2126 * (parseInt(fh.slice(0, 2), 16) / 255) +
+                  0.7152 * (parseInt(fh.slice(2, 4), 16) / 255) +
+                  0.0722 * (parseInt(fh.slice(4, 6), 16) / 255);
+                isDark = lum < 0.18;
+              }
               return (
                 <button
                   key={tag.id}
@@ -538,11 +634,17 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
                   onClick={() => toggleTagFiltro(tag.id)}
                   style={
                     ativa && tag.cor
-                      ? {
-                          borderColor: tag.cor,
-                          backgroundColor: `${tag.cor}28`,
-                          color: tag.cor,
-                        }
+                      ? isDark
+                        ? {
+                            borderColor: 'rgba(156, 163, 175, 0.7)',
+                            backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                            color: '#F3F4F6',
+                          }
+                        : {
+                            borderColor: tag.cor,
+                            backgroundColor: `${tag.cor}28`,
+                            color: tag.cor,
+                          }
                       : undefined
                   }
                   className={clsx(
@@ -552,7 +654,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
                       : 'bg-cosmic-void/60 border-cosmic-light/15 text-cosmic-light/80 hover:text-surface-light hover:border-cosmic-light/35'
                   )}
                 >
-                  {tag.emoji && <span>{tag.emoji}</span>}
+                  {(tag.emoji || tag.icone) && <span>{tag.emoji || tag.icone}</span>}
                   <span>{tag.nome}</span>
                 </button>
               );
@@ -634,6 +736,7 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
                         mostrarBadgeTipo={features.suportarPJ !== false}
                         renderBeforeName={renderBeforeName}
                         renderExtraBadges={renderExtraBadges}
+                        renderAfterAvatar={renderAfterAvatar}
                         renderExtraActions={renderExtraActions}
                         getCardBorderClass={getCardBorderClass}
                         getAvatarVariant={getAvatarVariant}
@@ -721,6 +824,37 @@ export const PessoasPage: React.FC<PessoasPageProps> = ({
         variant="danger"
         isLoading={isExcluindo}
       />
+
+      {/* Régua Alfabética A–Z estilo agenda de contatos */}
+      {features.suportarIndiceAlfabetico && (
+        <IndiceAlfabetico
+          letraAtiva={letraInicial}
+          letrasDisponiveis={letrasDisponiveis}
+          onSelecionarLetra={handleSelecionarLetra}
+        />
+      )}
+
+      {/* Botão flutuante discreto para voltar ao topo */}
+      <AnimatePresence>
+        {mostrarTopo && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, scale: 0.85, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.85, y: 10 }}
+            transition={{ duration: 0.18 }}
+            onClick={handleVoltarAoTopo}
+            className={clsx(
+              'fixed bottom-6 z-40 p-2.5 rounded-full bg-surface-dark/90 hover:bg-brand-primary/20 text-cosmic-light hover:text-brand-primary border border-cosmic-light/25 hover:border-brand-primary/50 backdrop-blur-md shadow-lg transition-colors cursor-pointer',
+              features.suportarIndiceAlfabetico ? 'right-12 sm:right-14' : 'right-5 sm:right-6'
+            )}
+            title="Voltar ao início da tela"
+            aria-label="Voltar ao início da tela"
+          >
+            <ArrowUp size={16} />
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

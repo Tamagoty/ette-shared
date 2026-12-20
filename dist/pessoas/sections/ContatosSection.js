@@ -15,9 +15,9 @@ const LABELS_TIPO = {
     outro: 'Outro',
 };
 const PLACEHOLDERS_TIPO = {
-    whatsapp: '(00) 90000-0000 ou @usuario',
-    celular: '(00) 90000-0000',
-    telefone: '(00) 0000-0000',
+    whatsapp: '(74) 9.9979-6574 ou @usuario',
+    celular: '(74) 9.9979-6574',
+    telefone: '(74) 9.9979-6574',
     email: 'nome@exemplo.com',
     instagram: '@usuario',
     site: 'https://...',

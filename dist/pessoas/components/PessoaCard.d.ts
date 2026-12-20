@@ -20,6 +20,8 @@ export interface PessoaCardProps {
     renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Slot para badges extras específicos de cada app */
     renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+    /** Slot para conteúdo logo abaixo do Avatar (ex: badge de perfil/cargo) */
+    renderAfterAvatar?: (pessoa: PessoaCanonica) => React.ReactNode;
     /** Permite customizar a borda/glow do card por patente ou tag */
     getCardBorderClass?: (pessoa: PessoaCanonica) => string | undefined;
     /** Permite customizar a variante do Avatar por patente ou tag */

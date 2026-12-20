@@ -3,6 +3,36 @@ import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useState } from 'react';
 import { Tag as TagIcon, Check, Plus, Loader2 } from 'lucide-react';
 import { clsx } from 'clsx';
+/** Calcula luminância de cor hex para evitar tags pretas invisíveis em fundos escuros */
+function getTagStyle(cor) {
+    if (!cor)
+        return undefined;
+    const hex = cor.trim().replace('#', '');
+    if (/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(hex)) {
+        const fullHex = hex.length === 3
+            ? hex
+                .split('')
+                .map((c) => c + c)
+                .join('')
+            : hex;
+        const r = parseInt(fullHex.slice(0, 2), 16) / 255;
+        const g = parseInt(fullHex.slice(2, 4), 16) / 255;
+        const b = parseInt(fullHex.slice(4, 6), 16) / 255;
+        const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (luminance < 0.18) {
+            return {
+                borderColor: 'rgba(156, 163, 175, 0.7)',
+                backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                color: '#F3F4F6',
+            };
+        }
+    }
+    return {
+        borderColor: cor,
+        backgroundColor: `${cor}22`,
+        color: cor,
+    };
+}
 export const TagsSection = ({ tagsDisponiveis, tagsSelecionadas, onChange, onCreateTag, titulo = 'Tags / Etiquetas', disabled = false, }) => {
     const [novaTag, setNovaTag] = useState('');
     const [criando, setCriando] = useState(false);
@@ -34,15 +64,9 @@ export const TagsSection = ({ tagsDisponiveis, tagsSelecionadas, onChange, onCre
         return null;
     return (_jsxs("div", { className: "space-y-2.5", children: [_jsxs("h3", { className: "text-xs font-bold uppercase tracking-wider text-cosmic-light flex items-center gap-2", children: [_jsx(TagIcon, { className: "w-4 h-4 text-brand-primary" }), " ", titulo] }), _jsx("div", { className: "flex flex-wrap gap-2", children: tagsDisponiveis.map((tag) => {
                     const ativa = selecionadasIds.has(tag.id);
-                    return (_jsxs("button", { type: "button", disabled: disabled, onClick: () => toggleTag(tag), style: ativa && tag.cor
-                            ? {
-                                borderColor: tag.cor,
-                                backgroundColor: `${tag.cor}22`,
-                                color: tag.cor,
-                            }
-                            : undefined, className: clsx('inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all disabled:opacity-50', ativa
+                    return (_jsxs("button", { type: "button", disabled: disabled, onClick: () => toggleTag(tag), style: ativa ? getTagStyle(tag.cor) : undefined, className: clsx('inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all disabled:opacity-50', ativa
                             ? 'bg-brand-primary/15 border-brand-primary text-brand-primary shadow-sm'
-                            : 'bg-cosmic-void/40 border-cosmic-light/20 text-cosmic-light hover:border-cosmic-light/40 hover:text-surface-light'), children: [ativa && _jsx(Check, { className: "w-3.5 h-3.5" }), tag.emoji && _jsx("span", { children: tag.emoji }), _jsx("span", { children: tag.nome })] }, tag.id));
+                            : 'bg-cosmic-void/40 border-cosmic-light/20 text-cosmic-light hover:border-cosmic-light/40 hover:text-surface-light'), children: [ativa && _jsx(Check, { className: "w-3.5 h-3.5" }), (tag.emoji || tag.icone) && _jsx("span", { children: tag.emoji || tag.icone }), _jsx("span", { children: tag.nome })] }, tag.id));
                 }) }), onCreateTag && (_jsxs("div", { className: "flex items-center gap-2 pt-1", children: [_jsx("input", { type: "text", disabled: disabled || criando, value: novaTag, onChange: (e) => setNovaTag(e.target.value), onKeyDown: (e) => {
                             if (e.key === 'Enter') {
                                 e.preventDefault();

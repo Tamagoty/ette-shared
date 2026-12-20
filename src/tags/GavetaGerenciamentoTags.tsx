@@ -29,9 +29,51 @@ const CORES_PREDEFINIDAS = [
 ];
 
 const ICONES_SUGERIDOS = [
-  '⭐', '🌾', '🚜', '🏭', '💼', '👤', '👥', '🤝', '💳', '💰',
-  '📦', '🚚', '🏠', '📍', '📞', '✅', '⚠️', '🔥', '👑', '🏷️',
+  '⭐', '👑', '💎', '🔥', '❤️', '💜', '💛', '💚', '💙', '🖤',
+  '⚠️', '🚨', '✅', '❌', '⏳', '🔔', '✨', '🎯', '🏷️', '📌',
+  '👤', '👥', '🤝', '💼', '🏢', '🏭', '🛍️', '🛒', '📦', '🚚',
+  '💳', '💰', '💸', '🎁', '🎟️', '📺', '📸', '💬', '📞', '📍',
+  '🏠', '🌾', '🚜', '👗', '🥤', '🍲', '🧴', '🌸', '🎉', '🚀',
 ];
+
+/** Calcula luminância de cor hex para garantir contraste legível em tags escuras/pretas */
+function getTagContrastStyle(cor?: string | null): React.CSSProperties {
+  if (!cor) {
+    return {
+      backgroundColor: 'rgba(255, 255, 255, 0.08)',
+      borderColor: 'rgba(156, 163, 175, 0.45)',
+      color: '#F3F4F6',
+    };
+  }
+  const hex = cor.trim().replace('#', '');
+  if (/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(hex)) {
+    const fullHex =
+      hex.length === 3
+        ? hex
+            .split('')
+            .map((c) => c + c)
+            .join('')
+        : hex;
+    const r = parseInt(fullHex.slice(0, 2), 16) / 255;
+    const g = parseInt(fullHex.slice(2, 4), 16) / 255;
+    const b = parseInt(fullHex.slice(4, 6), 16) / 255;
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+    if (luminance < 0.18) {
+      return {
+        backgroundColor: 'rgba(255, 255, 255, 0.10)',
+        borderColor: 'rgba(156, 163, 175, 0.6)',
+        color: '#F3F4F6',
+      };
+    }
+  }
+
+  return {
+    backgroundColor: `${cor}24`,
+    borderColor: `${cor}70`,
+    color: cor,
+  };
+}
 
 export const GavetaGerenciamentoTags: React.FC<GavetaGerenciamentoTagsProps> = ({
   isOpen,
@@ -162,7 +204,7 @@ export const GavetaGerenciamentoTags: React.FC<GavetaGerenciamentoTagsProps> = (
         animate={{ x: 0 }}
         exit={{ x: '100%' }}
         transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="fixed inset-y-0 right-0 z-[9995] w-full max-w-xl bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans"
+        className="fixed inset-y-0 right-0 z-[9995] w-full max-w-4xl bg-surface-dark border-l border-cosmic-light/20 shadow-[-15px_0_35px_rgba(0,0,0,0.6)] flex flex-col font-sans"
       >
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-cosmic-light/10 shrink-0">
@@ -330,46 +372,41 @@ export const GavetaGerenciamentoTags: React.FC<GavetaGerenciamentoTagsProps> = (
                 <p className="text-xs text-cosmic-light">Nenhuma etiqueta cadastrada ainda.</p>
               </div>
             ) : (
-              <div className="space-y-2">
-                {tags.map((tag) => (
-                  <div
-                    key={tag.id}
-                    className="flex items-center justify-between p-3 rounded-xl bg-cosmic-void/40 border border-cosmic-light/10 hover:border-cosmic-light/25 transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border truncate"
-                        style={{
-                          backgroundColor: `${tag.cor}20`,
-                          borderColor: `${tag.cor}55`,
-                          color: tag.cor,
-                        }}
-                      >
-                        {tag.icone && <span>{tag.icone}</span>}
-                        <span className="truncate">{tag.nome}</span>
-                      </span>
+              <div className="flex flex-wrap gap-2.5">
+                {tags.map((tag) => {
+                  const tagStyle = getTagContrastStyle(tag.cor);
+                  const isEditing = tagId === tag.id;
+                  return (
+                    <div
+                      key={tag.id}
+                      style={tagStyle}
+                      className={`group inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm ${
+                        isEditing ? 'ring-2 ring-brand-primary ring-offset-2 ring-offset-surface-dark' : 'hover:brightness-110'
+                      }`}
+                    >
+                      {tag.icone && <span className="text-sm leading-none">{tag.icone}</span>}
+                      <span className="whitespace-nowrap">{tag.nome}</span>
+                      <div className="flex items-center gap-0.5 ml-1 pl-1.5 border-l border-current/25">
+                        <button
+                          type="button"
+                          onClick={() => handleEditar(tag)}
+                          className="p-1 rounded-full opacity-70 hover:opacity-100 hover:bg-black/20 transition-all cursor-pointer"
+                          title={`Editar "${tag.nome}"`}
+                        >
+                          <Edit2 className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExcluir(tag.id, tag.nome)}
+                          className="p-1 rounded-full opacity-70 hover:opacity-100 hover:text-red-400 hover:bg-red-500/15 transition-all cursor-pointer"
+                          title={`Excluir "${tag.nome}"`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleEditar(tag)}
-                        className="p-2 rounded-lg text-cosmic-light hover:text-surface-light hover:bg-cosmic-light/10 transition-colors"
-                        title="Editar"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleExcluir(tag.id, tag.nome)}
-                        className="p-2 rounded-lg text-cosmic-light hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                        title="Excluir"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

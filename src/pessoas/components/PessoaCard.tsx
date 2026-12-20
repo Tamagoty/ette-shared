@@ -15,8 +15,10 @@ import {
   ShieldAlert,
   Link as LinkIcon,
   Tag as TagIcon,
+  ExternalLink,
 } from 'lucide-react';
 import { clsx } from 'clsx';
+import { InstagramIcon } from '../../icons/InstagramIcon.js';
 import { Avatar } from '../../ui/Avatar.js';
 import { formatPhone } from '../../utils/formatters.js';
 import { mascaraCEPPonto } from '../../adapters/enderecoAdapter.js';
@@ -46,6 +48,8 @@ export interface PessoaCardProps {
   renderBeforeName?: (pessoa: PessoaCanonica) => React.ReactNode;
   /** Slot para badges extras específicos de cada app */
   renderExtraBadges?: (pessoa: PessoaCanonica) => React.ReactNode;
+  /** Slot para conteúdo logo abaixo do Avatar (ex: badge de perfil/cargo) */
+  renderAfterAvatar?: (pessoa: PessoaCanonica) => React.ReactNode;
   /** Permite customizar a borda/glow do card por patente ou tag */
   getCardBorderClass?: (pessoa: PessoaCanonica) => string | undefined;
   /** Permite customizar a variante do Avatar por patente ou tag */
@@ -55,6 +59,45 @@ export interface PessoaCardProps {
   /** Slot para botões extras na barra lateral direita (ex: marcar cadastro Ok) */
   renderExtraActions?: (pessoa: PessoaCanonica) => React.ReactNode;
   className?: string;
+}
+
+/** Calcula luminância de cor hex para evitar tags pretas invisíveis em fundos escuros */
+function getTagBadgeStyle(cor?: string | null): React.CSSProperties | undefined {
+  if (!cor) return undefined;
+  const hex = cor.trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(hex)) {
+    return {
+      borderColor: `${cor}80`,
+      backgroundColor: `${cor}24`,
+      color: cor,
+    };
+  }
+  const fullHex =
+    hex.length === 3
+      ? hex
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : hex;
+  const r = parseInt(fullHex.slice(0, 2), 16) / 255;
+  const g = parseInt(fullHex.slice(2, 4), 16) / 255;
+  const b = parseInt(fullHex.slice(4, 6), 16) / 255;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+  // Se for muito escura (ex: preto/chumbo), usa contraste claro para permanecer legível
+  if (luminance < 0.18) {
+    return {
+      borderColor: 'rgba(156, 163, 175, 0.55)',
+      backgroundColor: 'rgba(255, 255, 255, 0.10)',
+      color: '#F3F4F6',
+    };
+  }
+
+  return {
+    borderColor: `${cor}80`,
+    backgroundColor: `${cor}24`,
+    color: cor,
+  };
 }
 
 export const PessoaCard: React.FC<PessoaCardProps> = ({
@@ -70,6 +113,7 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
   destacarSemContatoAtivo = false,
   renderBeforeName,
   renderExtraBadges,
+  renderAfterAvatar,
   getCardBorderClass,
   getAvatarVariant,
   renderExtraActions,
@@ -102,6 +146,11 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
   const emailPrincipal =
     pessoa.contatos.find((c) => c.principal && c.tipo === 'email') ||
     pessoa.contatos.find((c) => c.tipo === 'email');
+
+  const instagramPrincipal =
+    pessoa.contatos.find((c) => c.principal && c.tipo === 'instagram') ||
+    pessoa.contatos.find((c) => c.tipo === 'instagram');
+  const instagramHandle = instagramPrincipal?.valor?.trim().replace(/^@+/, '') || null;
 
   const enderecoPrincipal = pessoa.enderecos[0];
   const temPix = pessoa.chavesPix.length > 0;
@@ -195,41 +244,48 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
 
       {/* B - LINHA DO MEIO: Avatar centralizado na altura + Detalhes ocupando 100% da largura */}
       <div className="flex items-center gap-3.5 flex-1 min-w-0">
-        {/* Avatar que atua como Checkbox quando onToggleSelect é fornecido */}
-        <div
-          onClick={(e) => {
-            if (!onToggleSelect) return;
-            e.stopPropagation();
-            onToggleSelect(pessoa);
-          }}
-          title={onToggleSelect ? (selected ? 'Desmarcar' : 'Selecionar') : undefined}
-          className={clsx(
-            'relative shrink-0 rounded-full transition-transform',
-            onToggleSelect && 'cursor-pointer hover:scale-105'
-          )}
-        >
-          <Avatar
-            src={pessoa.avatarUrl}
-            fallback={pessoa.nome}
-            size="md"
-            variant={
-              isBloqueado || isRemocao
-                ? 'bloqueado'
-                : isSemContatoAtivo || isInativo
-                ? 'inativo'
-                : getAvatarVariant?.(pessoa) ?? (isVip ? 'comandante' : 'tripulante')
-            }
-          />
-          {onToggleSelect && (
-            <div
-              className={clsx(
-                'absolute inset-0 rounded-full flex items-center justify-center transition-all border-2',
-                selected
-                  ? 'bg-brand-primary/85 border-brand-primary text-white opacity-100'
-                  : 'bg-cosmic-void/60 border-brand-primary/50 text-white opacity-0 hover:opacity-100'
-              )}
-            >
-              <Check className="w-4 h-4 stroke-[3]" />
+        {/* Avatar (+ conteúdo opcional abaixo, como badge de perfil) */}
+        <div className="flex flex-col items-center shrink-0">
+          <div
+            onClick={(e) => {
+              if (!onToggleSelect) return;
+              e.stopPropagation();
+              onToggleSelect(pessoa);
+            }}
+            title={onToggleSelect ? (selected ? 'Desmarcar' : 'Selecionar') : undefined}
+            className={clsx(
+              'relative shrink-0 rounded-full transition-transform',
+              onToggleSelect && 'cursor-pointer hover:scale-105'
+            )}
+          >
+            <Avatar
+              src={pessoa.avatarUrl}
+              fallback={pessoa.nome}
+              size="md"
+              variant={
+                isBloqueado || isRemocao
+                  ? 'bloqueado'
+                  : isSemContatoAtivo || isInativo
+                  ? 'inativo'
+                  : getAvatarVariant?.(pessoa) ?? (isVip ? 'comandante' : 'tripulante')
+              }
+            />
+            {onToggleSelect && (
+              <div
+                className={clsx(
+                  'absolute inset-0 rounded-full flex items-center justify-center transition-all border-2',
+                  selected
+                    ? 'bg-brand-primary/85 border-brand-primary text-white opacity-100'
+                    : 'bg-cosmic-void/60 border-brand-primary/50 text-white opacity-0 hover:opacity-100'
+                )}
+              >
+                <Check className="w-4 h-4 stroke-[3]" />
+              </div>
+            )}
+          </div>
+          {renderAfterAvatar && (
+            <div className="mt-1.5 flex justify-center w-full max-w-[84px]">
+              {renderAfterAvatar(pessoa)}
             </div>
           )}
         </div>
@@ -328,6 +384,20 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
             </div>
           )}
 
+          {instagramHandle && (
+            <a
+              href={`https://instagram.com/${instagramHandle}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center gap-1.5 text-pink-400 hover:text-pink-300 w-fit max-w-full transition-colors group/ig"
+            >
+              <InstagramIcon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate font-semibold">@{instagramHandle}</span>
+              <ExternalLink className="w-2.5 h-2.5 opacity-0 group-hover/ig:opacity-100 transition-opacity shrink-0" />
+            </a>
+          )}
+
           {(linhaRua || cidadeUf || cepFormatado) && (
             <div className="space-y-1 pt-0.5">
               {linhaRua && (
@@ -406,15 +476,7 @@ export const PessoaCard: React.FC<PessoaCardProps> = ({
           {pessoa.tags.map((tag) => (
             <span
               key={tag.id}
-              style={
-                tag.cor
-                  ? {
-                      borderColor: `${tag.cor}80`,
-                      backgroundColor: `${tag.cor}24`,
-                      color: tag.cor,
-                    }
-                  : undefined
-              }
+              style={getTagBadgeStyle(tag.cor)}
               className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border border-cosmic-light/20 bg-cosmic-void/50 text-cosmic-light"
             >
               {tag.emoji || tag.icone ? (

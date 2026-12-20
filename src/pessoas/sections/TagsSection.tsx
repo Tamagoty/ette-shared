@@ -13,6 +13,38 @@ export interface TagsSectionProps {
   disabled?: boolean;
 }
 
+/** Calcula luminância de cor hex para evitar tags pretas invisíveis em fundos escuros */
+function getTagStyle(cor?: string | null): React.CSSProperties | undefined {
+  if (!cor) return undefined;
+  const hex = cor.trim().replace('#', '');
+  if (/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(hex)) {
+    const fullHex =
+      hex.length === 3
+        ? hex
+            .split('')
+            .map((c) => c + c)
+            .join('')
+        : hex;
+    const r = parseInt(fullHex.slice(0, 2), 16) / 255;
+    const g = parseInt(fullHex.slice(2, 4), 16) / 255;
+    const b = parseInt(fullHex.slice(4, 6), 16) / 255;
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+    if (luminance < 0.18) {
+      return {
+        borderColor: 'rgba(156, 163, 175, 0.7)',
+        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+        color: '#F3F4F6',
+      };
+    }
+  }
+  return {
+    borderColor: cor,
+    backgroundColor: `${cor}22`,
+    color: cor,
+  };
+}
+
 export const TagsSection: React.FC<TagsSectionProps> = ({
   tagsDisponiveis,
   tagsSelecionadas,
@@ -64,15 +96,7 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => toggleTag(tag)}
-              style={
-                ativa && tag.cor
-                  ? {
-                      borderColor: tag.cor,
-                      backgroundColor: `${tag.cor}22`,
-                      color: tag.cor,
-                    }
-                  : undefined
-              }
+              style={ativa ? getTagStyle(tag.cor) : undefined}
               className={clsx(
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all disabled:opacity-50',
                 ativa
@@ -81,7 +105,7 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
               )}
             >
               {ativa && <Check className="w-3.5 h-3.5" />}
-              {tag.emoji && <span>{tag.emoji}</span>}
+              {(tag.emoji || tag.icone) && <span>{tag.emoji || tag.icone}</span>}
               <span>{tag.nome}</span>
             </button>
           );
