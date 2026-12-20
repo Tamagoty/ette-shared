@@ -5,6 +5,17 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.
 
 ---
 
+## [0.13.2] - 2026-12-20
+
+### 🎨 UI/UX no `FormEndereco` (`@ette/shared/enderecos`)
+
+- **`FormEndereco.tsx`**:
+  - Título **`Endereço`** movido para a borda superior do container (mantendo badges de cidade/UF e `headerActions` logo abaixo quando presentes).
+  - Labels dos campos (**`CEP`**, **`Número`**, **`Complemento`**, **`Rua / Logradouro`** e **`Bairro`**) movidas para a borda superior dos inputs (floating border labels).
+  - Ícone de dica para residência S/N no label `Complemento` mantido interativo.
+
+---
+
 ## [0.13.1] - 2026-12-20
 
 ### 🐞 Correções de Re-renderização, Erro 409 e Congelamento (`@ette/shared/sync`)

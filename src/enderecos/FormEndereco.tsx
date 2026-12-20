@@ -210,45 +210,49 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
   const inputClass =
     'w-full bg-[var(--color-cosmic-void,#040F1A)]/70 border border-[var(--color-cosmic-light,#3BBDD9)]/25 rounded-xl py-2.5 px-3.5 text-sm text-[var(--color-surface-light,#F0F9FF)] placeholder-[var(--color-cosmic-light,#8EAEBD)]/50 focus:border-[var(--color-brand-primary,#3BAA51)] focus:ring-1 focus:ring-[var(--color-brand-primary,#3BAA51)] transition-all outline-none';
   const labelClass =
-    'block text-xs font-bold text-[var(--color-cosmic-light,#8EAEBD)] uppercase mb-1.5 tracking-wider';
+    'absolute -top-2 left-3 px-1.5 bg-[var(--color-surface-dark,#071A2B)] text-[10px] font-bold text-[var(--color-cosmic-light,#8EAEBD)] uppercase tracking-wider z-10 pointer-events-none';
 
   return (
     <div
       className={clsx(
-        'bg-[var(--color-cosmic-void,#040F1A)]/40 border border-[var(--color-cosmic-light,#3BBDD9)]/15 p-4 sm:p-5 rounded-2xl space-y-4',
+        'relative bg-[var(--color-cosmic-void,#040F1A)]/40 border border-[var(--color-cosmic-light,#3BBDD9)]/15 p-4 sm:p-5 pt-6 rounded-2xl space-y-4',
         className
       )}
     >
-      {/* Cabeçalho com Badges de Cidade / UF e ações opcionais */}
-      <div className="flex flex-wrap items-center justify-between border-b border-[var(--color-cosmic-light,#3BBDD9)]/10 pb-3 gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h3 className="text-base font-heading font-bold text-[var(--color-brand-primary,#3BAA51)] flex items-center gap-2">
-            <MapPin size={18} />
-            Endereço
-          </h3>
-          {(value.cidade || value.uf) && (
-            <div className="flex items-center gap-1.5">
-              <Map className="w-3.5 h-3.5 text-[var(--color-cosmic-light,#8EAEBD)]/60 hidden sm:block" />
-              {value.cidade && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold border bg-[var(--color-brand-primary,#3BAA51)]/10 text-[var(--color-surface-light,#F0F9FF)] border-[var(--color-brand-primary,#3BAA51)]/30">
-                  {value.cidade}
-                </span>
-              )}
-              {value.uf && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold border bg-amber-400/10 text-amber-400 border-amber-400/30">
-                  {value.uf}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+      {/* Título flutuante na borda superior */}
+      <h3 className="absolute -top-3 left-5 px-2.5 py-0.5 rounded-full bg-[var(--color-surface-dark,#071A2B)] border border-[var(--color-cosmic-light,#3BBDD9)]/20 text-[11px] font-bold text-[var(--color-brand-primary,#3BAA51)] uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
+        <MapPin size={12} />
+        Endereço
+      </h3>
 
-        {headerActions && <div className="flex items-center gap-1.5">{headerActions}</div>}
-      </div>
+      {/* Badges de Cidade / UF e ações opcionais */}
+      {(value.cidade || value.uf || headerActions) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 -mt-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {(value.cidade || value.uf) && (
+              <>
+                <Map className="w-3.5 h-3.5 text-[var(--color-cosmic-light,#8EAEBD)]/60 hidden sm:block" />
+                {value.cidade && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold border bg-[var(--color-brand-primary,#3BAA51)]/10 text-[var(--color-surface-light,#F0F9FF)] border-[var(--color-brand-primary,#3BAA51)]/30">
+                    {value.cidade}
+                  </span>
+                )}
+                {value.uf && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold border bg-amber-400/10 text-amber-400 border-amber-400/30">
+                    {value.uf}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+
+          {headerActions && <div className="flex items-center gap-1.5">{headerActions}</div>}
+        </div>
+      )}
 
       {/* Linha 1: CEP, Número, Complemento */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-        <div className="sm:col-span-4">
+        <div className="sm:col-span-4 relative mt-1">
           <label className={labelClass}>CEP</label>
           <div className="relative">
             <input
@@ -279,7 +283,7 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
           {renderDiff('cep', value.cep)}
         </div>
 
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-3 relative mt-1">
           <label className={labelClass}>Número</label>
           <input
             ref={numeroInputRef}
@@ -293,15 +297,15 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
           {renderDiff('numero', value.numero)}
         </div>
 
-        <div className="sm:col-span-5">
-          <label className={clsx(labelClass, 'flex items-center gap-1.5')}>
+        <div className="sm:col-span-5 relative mt-1">
+          <label className={clsx(labelClass, 'flex items-center gap-1.5 pointer-events-auto')}>
             <span>Complemento</span>
             {showSemNumeroHint && isSemNumero && (
               <span
                 title="Residência sem número (S/N): o complemento ou ponto de referência ajuda a diferenciar moradias distintas na mesma rua."
                 className="inline-flex items-center text-amber-400 hover:text-amber-300 cursor-help"
               >
-                <Info size={13} />
+                <Info size={11} />
               </span>
             )}
           </label>
@@ -340,7 +344,7 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
 
       {/* Linha 2: Logradouro (com autocomplete) + Bairro */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-        <div className="sm:col-span-7 relative">
+        <div className="sm:col-span-7 relative mt-1">
           <label className={labelClass}>Rua / Logradouro</label>
           <div className="relative">
             {onBuscarSugestoes && !(value.cep || '').replace(/\D/g, '') && (
@@ -417,7 +421,7 @@ export const FormEndereco: React.FC<FormEnderecoProps> = ({
           {renderDiff('logradouro', value.logradouro)}
         </div>
 
-        <div className="sm:col-span-5">
+        <div className="sm:col-span-5 relative mt-1">
           <label className={labelClass}>Bairro</label>
           <input
             type="text"
